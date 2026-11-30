@@ -810,6 +810,100 @@ label {
   border-bottom: 1px solid var(--line);
   font-size: 13px;
 }
+.category-link {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-radius: 8px;
+  padding: 14px 10px;
+  font-size: 14px;
+  transition: background 150ms ease;
+}
+.category-link:hover {
+  background: #faecdf;
+}
+.category-link:focus-visible {
+  outline-offset: 2px;
+}
+.category-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 20px;
+}
+.category-totals > div {
+  padding: 12px;
+  border-radius: 12px;
+  background: #faecdf;
+  min-width: 0;
+}
+.category-totals dt {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.category-totals dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.category-transactions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.category-transaction {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: start;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.category-transaction h3 {
+  font-family: inherit;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+  margin-bottom: 6px;
+}
+.category-transaction-value {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+  white-space: nowrap;
+}
+.payment-status {
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.payment-status.paid {
+  color: #3c5b33;
+  background: #eaf0e1;
+}
+.payment-status.unpaid {
+  color: #893d24;
+  background: #f9e4d7;
+}
+@media (max-width: 480px) {
+  .category-totals {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .category-totals > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .category-totals dt {
+    margin-bottom: 0;
+  }
+  .category-totals dd {
+    text-align: right;
+  }
+  .category-transaction {
+    gap: 10px;
+  }
+}
 .bar {
   height: 6px;
   border-radius: 5px;

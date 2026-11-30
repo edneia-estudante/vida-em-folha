@@ -162,6 +162,24 @@ export function budget(data, month) {
     categories: budgetCategories(data, rows),
   };
 }
+export function budgetCategoryDetails(data, month, categoryId) {
+  const summary = budget(data, month);
+  const category = summary.categories.find((item) => item.id === categoryId);
+  if (!category) return null;
+  const knownCategories = new Set(
+    data.categories.filter((item) => item.kind === 'budget').map((item) => item.id),
+  );
+  const rows = summary.rows.filter(
+    (item) =>
+      item.type === 'payment' &&
+      (categoryId ? item.category === categoryId : !knownCategories.has(item.category)),
+  );
+  const paid = rows
+    .filter((item) => item.done)
+    .reduce((total, item) => total + (item.amount || 0), 0);
+  return { category, rows, total: category.amount, paid, unpaid: category.amount - paid };
+}
+
 export function goalProgress(data, id) {
   const steps = data.activities
     .filter((a) => a.goalId === id)

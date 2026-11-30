@@ -12,6 +12,7 @@ import {
   forDay,
   monthBounds,
   budget,
+  budgetCategoryDetails,
   goalProgress,
   validRepeatUntil,
 } from './domain.js';
@@ -284,8 +285,37 @@ function budgetPage() {
    .join(
      '',
    )}</div>${rows.length ? rows.map((a) => activityRow(a, true)).join('') : empty('Cada valor tem seu lugar', 'Registre pagamentos e recebimentos para acompanhar seu mês.', 'add-payment', 'Adicionar lançamento', 'wallet')}</section>
- <section class="panel" style="margin-top:0"><h2>Para onde vai</h2><p class="hint" style="margin-top:6px">Gastos previstos por categoria, incluindo as suas.</p>${b.categories.map((c) => `<div class="category-line"><div class="row between"><span>${esc(c.name)}</span><span>${money(c.amount)}</span></div><div class="bar"><span style="width:${b.expense ? (c.amount / b.expense) * 100 : 0}%"></span></div></div>`).join('') || '<p class="empty small">Crie suas categorias para organizar os pagamentos.</p>'}</section></div>`;
+ <section class="panel" style="margin-top:0"><h2>Para onde vai</h2><p class="hint" style="margin-top:6px">Selecione uma categoria para ver os lançamentos do mês.</p>${b.categories.map((c) => `<button type="button" class="category-line category-link" data-action="budget-category-details" data-category="${esc(c.id)}" aria-label="Ver lançamentos de ${esc(c.name)}"><div class="row between"><span>${esc(c.name)}</span><span>${money(c.amount)}</span></div><div class="bar" aria-hidden="true"><span style="width:${b.expense ? (c.amount / b.expense) * 100 : 0}%"></span></div></button>`).join('') || '<p class="empty small">Crie suas categorias para organizar os pagamentos.</p>'}</section></div>`;
 }
+function showBudgetCategory(categoryId) {
+  const details = budgetCategoryDetails(state, budgetMonth, categoryId);
+  if (!details) return toast('Categoria não encontrada.');
+  const { category, rows, total, paid, unpaid } = details;
+  openModal(
+    esc(category.name),
+    `<p class="modal-description">${monthLabel(budgetMonth)} · ${rows.length} ${rows.length === 1 ? 'lançamento' : 'lançamentos'}</p>
+    <dl class="category-totals">
+      <div><dt>Total do mês</dt><dd>${money(total)}</dd></div>
+      <div><dt>Pago</dt><dd>${money(paid)}</dd></div>
+      <div><dt>Em aberto</dt><dd>${money(unpaid)}</dd></div>
+    </dl>
+    ${
+      rows.length
+        ? `<ol class="category-transactions" aria-label="Lançamentos da categoria">${rows
+            .map(
+              (item) =>
+                `<li class="category-transaction">
+        <div><h3>${esc(item.title)}</h3><p class="hint">${shortDate(item.day)}${item.time ? ' · ' + esc(item.time) : ''}${item.postponed?.[item.origin] ? ' · Adiado' : ''}</p></div>
+        <div class="category-transaction-value"><strong>${money(item.amount)}</strong><span class="payment-status ${item.done ? 'paid' : 'unpaid'}">${item.done ? 'Pago' : 'Em aberto'}</span></div>
+      </li>`,
+            )
+            .join('')}</ol>`
+        : '<p class="empty small">Nenhum lançamento nesta categoria no mês selecionado.</p>'
+    }
+    <div class="form-actions"><button class="btn secondary" data-action="close-modal">Voltar ao orçamento</button></div>`,
+  );
+}
+
 function healthPage() {
   const today = localDate(),
     rows = between(state, today, addDays(today, 30)).filter((a) => a.type === 'health');
@@ -795,6 +825,9 @@ document.addEventListener('click', async (e) => {
         break;
       case 'budget-categories':
         categories('budget');
+        break;
+      case 'budget-category-details':
+        showBudgetCategory(el.dataset.category);
         break;
       case 'delete-category': {
         const used =
