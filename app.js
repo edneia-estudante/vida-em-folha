@@ -226,7 +226,24 @@ function pageHead(title, subtitle, action, label) {
 }
 function todayPage() {
   const rows = forDay(state, selectedDate);
-  return `${pageHead(`${esc(user.name.split(' ')[0])}, vamos dar o próximo passo?`, 'Seu dia merece espaço para o que importa.', 'add-activity', 'Atividade')}<div class="row between wrap" style="margin-bottom:20px"><label class="row"><span class="muted small">Seu dia</span><input type="date" id="today-date" value="${selectedDate}" style="width:170px"></label><span class="activity-count">${rows.filter((a) => a.done).length} de ${rows.length} concluídas</span></div><section class="panel"><div class="section-title"><h2>${dateLabel(selectedDate)}</h2></div>${rows.length ? rows.map((a) => activityRow(a)).join('') : empty('Espaço para um novo começo', 'Adicione uma atividade, um compromisso ou um pequeno cuidado com você.', 'add-activity', 'Planejar meu dia', 'sun')}</section>`;
+  const sections = [
+    ['appointment', 'Compromissos'],
+    ['task', 'Tarefas'],
+    ['shopping', 'Lista de compras'],
+    ['payment', 'Pagamentos'],
+    ['study', 'Estudos'],
+    ['health', 'Saúde'],
+    ['income', 'Recebimentos'],
+  ];
+  const groups = sections
+    .map(([type, title]) => {
+      const activities = rows.filter(
+        (a) => a.type === type || (type === 'health' && a.type === 'wellness'),
+      );
+      return `<section class="panel today-section" aria-labelledby="today-${type}"><div class="today-section-heading"><h2 id="today-${type}">${icon(TYPES[type][1])}${title}</h2><span class="activity-count">${activities.length} ${activities.length === 1 ? 'atividade' : 'atividades'}</span></div>${activities.length ? activities.map((a) => activityRow(a)).join('') : '<p class="today-section-empty">Nenhuma atividade para este dia.</p>'}</section>`;
+    })
+    .join('');
+  return `${pageHead(`${esc(user.name.split(' ')[0])}, vamos dar o próximo passo?`, 'Seu dia merece espaço para o que importa.', 'add-activity', 'Atividade')}<div class="row between wrap" style="margin-bottom:20px"><label class="row"><span class="muted small">Seu dia</span><input type="date" id="today-date" value="${selectedDate}" style="width:170px"></label><span class="activity-count">${rows.filter((a) => a.done).length} de ${rows.length} concluídas</span></div><div class="section-title"><h2>${dateLabel(selectedDate)}</h2></div>${groups}`;
 }
 function calendarPage() {
   const first = dateObj(calendarMonth + '-01'),

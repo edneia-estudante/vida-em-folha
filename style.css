@@ -521,6 +521,28 @@ small,
 .panel + .panel {
   margin-top: 20px;
 }
+.today-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.today-section-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.25rem;
+}
+.today-section-heading h2 .icon {
+  color: var(--green);
+  flex-shrink: 0;
+}
+.today-section-empty {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
 .empty {
   text-align: center;
   padding: 43px 20px;

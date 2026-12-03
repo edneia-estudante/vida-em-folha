@@ -1,6 +1,6 @@
 const scope = new URL(self.registration.scope);
 const prefix = `vida-em-folha:${scope.pathname}:`;
-const CACHE = prefix + 'v8-budget-category';
+const CACHE = prefix + 'v9-today-sections';
 const shell = [
   '.',
   'index.html',
