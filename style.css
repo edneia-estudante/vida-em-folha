@@ -827,6 +827,43 @@ label {
   grid-template-columns: 1.8fr 1fr;
   gap: 20px;
 }
+.budget-movements {
+  align-self: start;
+}
+.movements-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.movements-symbol {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #faecdf;
+  color: #a3482c;
+  font:
+    26px 'Segoe UI',
+    Arial,
+    sans-serif;
+}
+.movements-toggle:hover .movements-symbol {
+  background: #f3d8c1;
+}
+.movements-toggle:focus-visible {
+  outline-offset: 5px;
+  border-radius: 4px;
+}
+#budget-movements-content:not([hidden]) {
+  margin-top: 20px;
+}
 .category-line {
   padding: 14px 0;
   border-bottom: 1px solid var(--line);

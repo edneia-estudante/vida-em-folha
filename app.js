@@ -96,6 +96,7 @@ let state = null,
   wellnessMonth = calendarMonth,
   search = '',
   budgetFilter = 'all',
+  budgetMovementsOpen = false,
   busy = false,
   installPrompt = null,
   authMode = 'register',
@@ -290,7 +291,7 @@ function budgetPage() {
  <div class="summary-card"><div class="label">${icon('calendar')}Gastos previstos</div><div class="number">${money(b.expense)}</div><div class="hint">${money(b.paid)} pagos</div></div>
  <div class="summary-card reserve"><div class="label">${icon('leaf')}Reserva financeira</div><div class="number">${money(b.reserve)}</div><div class="hint">Somente valores guardados e confirmados.</div></div></div>
  <section class="budget-balance" aria-label="Saldos do mês"><div><span>Saldo atual do mês</span><strong>${money(b.balance)}</strong><p>Saldo anterior + recebidos − pagos</p></div><div><span>Saldo previsto no fim do mês</span><strong>${money(b.projected)}</strong><p>Saldo anterior + recebimentos previstos − gastos previstos</p></div></section>
- <div class="budget-layout"><section class="panel"><div class="section-title"><h2>Movimentações do mês</h2></div><div class="chips">${[
+ <div class="budget-layout"><section class="panel budget-movements"><h2><button type="button" class="movements-toggle" data-action="toggle-budget-movements" aria-expanded="${budgetMovementsOpen}" aria-controls="budget-movements-content"><span>Movimentações do mês</span><span class="movements-symbol" aria-hidden="true">${budgetMovementsOpen ? '−' : '+'}</span></button></h2><div id="budget-movements-content"${budgetMovementsOpen ? '' : ' hidden'}><div class="chips">${[
    ['all', 'Tudo'],
    ['payment', 'Pagamentos'],
    ['income', 'Recebimentos'],
@@ -301,7 +302,7 @@ function budgetPage() {
    )
    .join(
      '',
-   )}</div>${rows.length ? rows.map((a) => activityRow(a, true)).join('') : empty('Cada valor tem seu lugar', 'Registre pagamentos e recebimentos para acompanhar seu mês.', 'add-payment', 'Adicionar lançamento', 'wallet')}</section>
+   )}</div>${rows.length ? rows.map((a) => activityRow(a, true)).join('') : empty('Cada valor tem seu lugar', 'Registre pagamentos e recebimentos para acompanhar seu mês.', 'add-payment', 'Adicionar lançamento', 'wallet')}</div></section>
  <section class="panel" style="margin-top:0"><h2>Para onde vai</h2><p class="hint" style="margin-top:6px">Selecione uma categoria para ver os lançamentos do mês.</p>${b.categories.map((c) => `<button type="button" class="category-line category-link" data-action="budget-category-details" data-category="${esc(c.id)}" aria-label="Ver lançamentos de ${esc(c.name)}"><div class="row between"><span>${esc(c.name)}</span><span>${money(c.amount)}</span></div><div class="bar" aria-hidden="true"><span style="width:${b.expense ? (c.amount / b.expense) * 100 : 0}%"></span></div></button>`).join('') || '<p class="empty small">Crie suas categorias para organizar os pagamentos.</p>'}</section></div>`;
 }
 function showBudgetCategory(categoryId) {
@@ -717,6 +718,12 @@ document.addEventListener('click', async (e) => {
     const id = el.dataset.id,
       action = el.dataset.action;
     switch (action) {
+      case 'toggle-budget-movements':
+        budgetMovementsOpen = !budgetMovementsOpen;
+        el.setAttribute('aria-expanded', String(budgetMovementsOpen));
+        el.querySelector('.movements-symbol').textContent = budgetMovementsOpen ? '−' : '+';
+        $('#budget-movements-content').hidden = !budgetMovementsOpen;
+        break;
       case 'close-modal':
         modal.close();
         break;
