@@ -12,9 +12,29 @@ import {
   forDay,
   monthBounds,
   budget,
+  budgetCategoryDetails,
   goalProgress,
   validRepeatUntil,
+  WELLBEING_SCALES,
+  wellbeingScore,
+  wellbeingLabel,
+  activityGroup,
+  activityDisplayTitle,
 } from './domain.js';
+import { createApiClient } from './api-client.js';
+import { API_BASE } from './site-config.js';
+
+let sessionStore;
+try {
+  sessionStore = window.sessionStorage;
+} catch {
+  /* Navegador sem armazenamento. */
+}
+const request = createApiClient({
+  apiBase: API_BASE,
+  pageOrigin: location.origin,
+  storage: sessionStore,
+});
 
 const paths = {
   leaf: 'M20 4c-9 0-16 3-16 11a5 5 0 0 0 5 5c8 0 11-7 11-16ZM4 21 16 9m-7 7V11m4 1h5',
@@ -24,6 +44,11 @@ const paths = {
     'M8 3v4m8-4v4M3 10h18M5 5h14a2 2 0 0 1 2 2v13H3V7a2 2 0 0 1 2-2ZM7 14h2m3 0h2m3 0h1M7 17h2m3 0h2',
   target: 'M21 12a9 9 0 1 1-9-9m5 9a5 5 0 1 1-5-5m0 5 9-9m-5 0h5v5',
   wallet: 'M3 6h17v14H3V6Zm0 0V4h14v2m-1 6h5v4h-5v-4Z',
+  banknotes: 'M2 7h18v12H2V7Zm3-3h17v12M11 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6M5 10h.01M17 16h.01',
+  piggy:
+    'M5 8C7 5 13 4 17 7l3-2v5l2 2v5h-3l-1 4h-3v-3H9v3H6l-1-5c-3-2-3-5-1-6M9 8h4M17 11h.01M4 10C1 10 1 7 3 7',
+  coins:
+    'M15 7c0 2-3 3-6 3S3 9 3 7s3-3 6-3 6 1 6 3ZM3 7v4c0 2 3 3 6 3M3 11v4c0 2 3 3 6 3M15 7v3M21 13c0 2-3 3-6 3s-6-1-6-3 3-3 6-3 6 1 6 3ZM9 13v5c0 2 3 3 6 3s6-1 6-3v-5',
   heart:
     'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z',
   check: 'm5 12 4 4L19 6',
@@ -58,7 +83,7 @@ const esc = (v) =>
 const $ = (s) => document.querySelector(s),
   app = $('#app'),
   modal = $('#modal');
-const brand = () => `<img src="/icon.svg" alt=""> <span>vida em folha</span>`;
+const brand = () => `<img src="./icon.svg" alt=""> <span>vida em folha</span>`;
 const navs = [
   ['home', 'Início', 'home'],
   ['today', 'Hoje', 'sun'],
@@ -67,9 +92,10 @@ const navs = [
   ['budget', 'Orçamento', 'wallet'],
   ['health', 'Saúde', 'heart'],
 ];
-const moods = ['Triste', 'Ansioso(a)', 'Tranquilo(a)', 'Alegre', 'Muito alegre'],
-  faces = ['😔', '😟', '😌', '🙂', '😄'];
-const sleeps = ['Péssimo', 'Ruim', 'Regular', 'Reparador', 'Excelente'];
+const moods = WELLBEING_SCALES.find((s) => s.key === 'mood').labels,
+  faces = ['😔', '😟', '😵', '😌', '🙂'];
+const hiddenChartSeries = new Set();
+const goalType = ['Meta', 'target', '#99633e'];
 let state = null,
   user = null,
   version = 0,
@@ -80,7 +106,7 @@ let state = null,
   budgetMonth = calendarMonth,
   wellnessMonth = calendarMonth,
   search = '',
-  budgetFilter = 'all',
+  budgetSectionsOpen = new Set(),
   busy = false,
   installPrompt = null,
   authMode = 'register',
@@ -91,20 +117,6 @@ function toast(message) {
   $('#toast').classList.add('visible');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $('#toast').classList.remove('visible'), 4500);
-}
-async function request(path, body, method) {
-  const response = await fetch('/api/' + path, {
-    method: method || (body ? 'POST' : 'GET'),
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    const e = new Error(data.error || 'Não foi possível conectar.');
-    e.status = response.status;
-    throw e;
-  }
-  return data;
 }
 async function sync() {
   if (demo || !user || busy || modal.open) return;
@@ -179,8 +191,9 @@ function pendingRows() {
   return between(state, from, addDays(today, -1)).filter((a) => !a.done);
 }
 function activityRow(a, showDate = false) {
-  const type = TYPES[a.type] || TYPES.task;
-  return `<div class="activity ${a.done ? 'done' : ''}"><button class="check ${a.done ? 'done' : ''}" data-action="toggle" data-id="${a.id}" data-origin="${a.origin}" aria-label="${a.done ? 'Desmarcar' : 'Concluir'} ${esc(a.title)}">${a.done ? icon('check') : ''}</button><div class="activity-text"><div class="activity-title">${esc(a.title)}</div><div class="activity-meta"><span class="dot" style="background:${type[2]}"></span>${type[0]}${a.time ? ' · ' + esc(a.time) : ''}${showDate ? ' · ' + shortDate(a.day) : ''}${a.repeat !== 'none' ? ' · ' + { daily: 'Diário', weekly: 'Semanal', monthly: 'Mensal' }[a.repeat] : ''}${a.repeat !== 'none' && a.repeatUntil ? ' · Até ' + dateObj(a.repeatUntil).toLocaleDateString('pt-BR') : ''}${a.postponed?.[a.origin] ? ' · Adiado' : ''}</div></div>${a.amount ? `<span class="amount">${money(a.amount)}</span>` : ''}<div class="activity-actions"><button class="icon-btn" title="Adiar" aria-label="Adiar ${esc(a.title)}" data-action="postpone" data-id="${a.id}" data-origin="${a.origin}" data-day="${a.day}">${icon('clock')}</button><button class="icon-btn" title="Editar" aria-label="Editar ${esc(a.title)}" data-action="edit-activity" data-id="${a.id}">${icon('edit')}</button><button class="icon-btn" title="Excluir" aria-label="Excluir ${esc(a.title)}" data-action="delete-activity" data-id="${a.id}">${icon('trash')}</button></div></div>`;
+  const type = a.goalId ? goalType : TYPES[a.type] || TYPES.task;
+  const title = activityDisplayTitle(a, state.goals);
+  return `<div class="activity ${a.done ? 'done' : ''}"><button class="check ${a.done ? 'done' : ''}" data-action="toggle" data-id="${a.id}" data-origin="${a.origin}" aria-label="${a.done ? 'Desmarcar' : 'Concluir'} ${esc(a.title)}">${a.done ? icon('check') : ''}</button><div class="activity-text"><button type="button" class="activity-title activity-title-button" data-action="view-activity" data-id="${a.id}" data-origin="${a.origin}" data-day="${a.day}" aria-label="Abrir detalhes de ${esc(title)}">${esc(title)}</button>${a.description ? `<button type="button" class="activity-note-link" data-action="view-activity" data-id="${a.id}" data-origin="${a.origin}" data-day="${a.day}">Ver anotações</button>` : ''}<div class="activity-meta"><span class="dot" style="background:${type[2]}"></span>${type[0]}${a.time ? ' · ' + esc(a.time) : ''}${showDate ? ' · ' + shortDate(a.day) : ''}${a.repeat !== 'none' ? ' · ' + { daily: 'Diário', weekly: 'Semanal', monthly: 'Mensal' }[a.repeat] : ''}${a.repeat !== 'none' && a.repeatUntil ? ' · Até ' + dateObj(a.repeatUntil).toLocaleDateString('pt-BR') : ''}${a.postponed?.[a.origin] ? ' · Adiado' : ''}</div></div>${a.amount ? `<span class="amount">${money(a.amount)}</span>` : ''}<div class="activity-actions"><button class="icon-btn" title="Adiar" aria-label="Adiar ${esc(a.title)}" data-action="postpone" data-id="${a.id}" data-origin="${a.origin}" data-day="${a.day}">${icon('clock')}</button><button class="icon-btn" title="Editar" aria-label="Editar ${esc(a.title)}" data-action="edit-activity" data-id="${a.id}">${icon('edit')}</button><button class="icon-btn" title="Excluir" aria-label="Excluir ${esc(a.title)}" data-action="delete-activity" data-id="${a.id}">${icon('trash')}</button></div></div>`;
 }
 function render() {
   if (!user) return renderAuth();
@@ -198,7 +211,7 @@ function homePage() {
   const today = localDate(),
     log = state.logs.find((l) => l.date === today),
     pending = pendingRows().length;
-  return `<section class="hero" aria-label="Uma pausa para cuidar da sua vida"><img src="/cover-autumn.png" alt="Café fumegante, livros e uma planta junto à janela, com folhas em tons de laranja e vermelho"><div class="hero-text"><div class="eyebrow">ORGANIZE. CUIDE. FLORESÇA.</div><h1>Sua vida, com<br> mais leveza.</h1><p>Um espaço para cultivar o que<br>realmente importa.</p></div></section><section class="greeting"><div><div class="date-label">${dateLabel(today)}</div><h2>Olá, ${esc(user.name.split(' ')[0])}!</h2></div><button class="add-btn" data-action="add-activity" aria-label="Inserir atividade">${icon('plus')}</button></section><section class="stats"><button class="stat-card" data-action="pending"><span class="tile-icon">${icon('clock')}</span><div><div class="value">${pending} ${pending === 1 ? 'pendência' : 'pendências'}</div><p>${pending ? 'Um passo de cada vez.' : 'Tudo em dia por aqui.'}</p></div><span class="chev">${icon('chevron')}</span></button><button class="stat-card" data-action="daily-log"><span class="tile-icon green">${icon('smile')}</span><div><div class="value">${log ? moods[log.mood - 1] : 'Como você está?'}</div><p>${log ? 'Seu registro de hoje.' : 'Reserve um momento para você.'}</p></div><span class="chev">${icon('chevron')}</span></button></section><div class="section-title"><h2>Organize seu dia</h2><p>Tudo o que importa, no seu ritmo.</p></div><section class="modules">${[
+  return `<section class="hero" aria-label="Uma pausa para cuidar da sua vida"><img src="./cover-autumn.png" alt="Café fumegante, livros e uma planta junto à janela, com folhas em tons de laranja e vermelho"><div class="hero-text"><div class="eyebrow">ORGANIZE. CUIDE. FLORESÇA.</div><h1>Sua vida, com<br> mais leveza.</h1><p>Um espaço para cultivar o que<br>realmente importa.</p></div></section><section class="greeting"><div><div class="date-label">${dateLabel(today)}</div><h2>Olá, ${esc(user.name.split(' ')[0])}!</h2></div><button class="add-btn" data-action="add-activity" aria-label="Inserir atividade">${icon('plus')}</button></section><section class="stats"><button class="stat-card" data-action="pending"><span class="tile-icon">${icon('clock')}</span><div><div class="value">${pending} ${pending === 1 ? 'pendência' : 'pendências'}</div><p>${pending ? 'Um passo de cada vez.' : 'Tudo em dia por aqui.'}</p></div><span class="chev">${icon('chevron')}</span></button><button class="stat-card" data-action="daily-log"><span class="tile-icon green">${icon('smile')}</span><div><div class="value">${log ? esc(wellbeingLabel(log, 'mood')) : 'Como você está?'}</div><p>${log ? 'Seu registro de hoje.' : 'Reserve um momento para você.'}</p></div><span class="chev">${icon('chevron')}</span></button></section><div class="section-title"><h2>Organize seu dia</h2><p>Tudo o que importa, no seu ritmo.</p></div><section class="modules">${[
     ['today', 'Hoje', 'Compromissos e rotinas', 'sun', '#fbe6cc', '#bd742d'],
     ['calendar', 'Agenda', 'Seu mês, com clareza', 'calendar', '#f2e9d5', '#8b8045'],
     ['goals', 'Metas', 'Um passo de cada vez', 'target', '#f4ded4', '#ad4e36'],
@@ -223,9 +236,28 @@ function homePage() {
 function pageHead(title, subtitle, action, label) {
   return `<div class="page-head"><div><h1>${title}</h1><p>${subtitle}</p></div>${action ? btn(label, action) : ''}</div>`;
 }
+function dayActivitySections(rows, prefix) {
+  const sections = [
+    ['appointment', 'Compromissos'],
+    ['task', 'Tarefas'],
+    ['goal', 'Metas'],
+    ['shopping', 'Lista de compras'],
+    ['payment', 'Pagamentos'],
+    ['study', 'Estudos'],
+    ['health', 'Saúde'],
+    ['income', 'Recebimentos'],
+  ];
+  return sections
+    .map(([type, title]) => {
+      const activities = rows.filter((a) => activityGroup(a) === type);
+      return `<section class="panel today-section" aria-labelledby="${prefix}-${type}"><div class="today-section-heading"><h2 id="${prefix}-${type}">${icon(type === 'goal' ? 'target' : TYPES[type][1])}${title}</h2><span class="activity-count">${activities.length} ${activities.length === 1 ? 'atividade' : 'atividades'}</span></div>${activities.length ? activities.map((a) => activityRow(a)).join('') : '<p class="today-section-empty">Nenhuma atividade para este dia.</p>'}</section>`;
+    })
+    .join('');
+}
 function todayPage() {
   const rows = forDay(state, selectedDate);
-  return `${pageHead(`${esc(user.name.split(' ')[0])}, vamos dar o próximo passo?`, 'Seu dia merece espaço para o que importa.', 'add-activity', 'Atividade')}<div class="row between wrap" style="margin-bottom:20px"><label class="row"><span class="muted small">Seu dia</span><input type="date" id="today-date" value="${selectedDate}" style="width:170px"></label><span class="activity-count">${rows.filter((a) => a.done).length} de ${rows.length} concluídas</span></div><section class="panel"><div class="section-title"><h2>${dateLabel(selectedDate)}</h2></div>${rows.length ? rows.map((a) => activityRow(a)).join('') : empty('Espaço para um novo começo', 'Adicione uma atividade, um compromisso ou um pequeno cuidado com você.', 'add-activity', 'Planejar meu dia', 'sun')}</section>`;
+  const groups = dayActivitySections(rows, 'today');
+  return `${pageHead(`${esc(user.name.split(' ')[0])}, vamos dar o próximo passo?`, 'Seu dia merece espaço para o que importa.', 'add-activity', 'Atividade')}<div class="row between wrap" style="margin-bottom:20px"><label class="row"><span class="muted small">Seu dia</span><input type="date" id="today-date" value="${selectedDate}" style="width:170px"></label><span class="activity-count">${rows.filter((a) => a.done).length} de ${rows.length} concluídas</span></div><div class="section-title"><h2>${dateLabel(selectedDate)}</h2></div>${groups}`;
 }
 function calendarPage() {
   const first = dateObj(calendarMonth + '-01'),
@@ -233,19 +265,22 @@ function calendarPage() {
   const cells = Array.from({ length: 42 }, (_, i) => {
     const d = addDays(start, i),
       rows = forDay(state, d);
-    return `<button class="calendar-day ${d.slice(0, 7) !== calendarMonth ? 'outside' : ''} ${d === selectedDate ? 'selected' : ''} ${d === localDate() ? 'today' : ''}" data-date="${d}" aria-label="${dateLabel(d)}: ${rows.length} atividades" aria-pressed="${d === selectedDate}"><span class="day-number">${dateObj(d).getDate()}</span><span class="calendar-dots">${[...new Set(rows.map((a) => a.type))].map((t) => `<i class="dot" style="background:${TYPES[t]?.[2] || '#888'}"></i>`).join('')}</span></button>`;
+    return `<button class="calendar-day ${d.slice(0, 7) !== calendarMonth ? 'outside' : ''} ${d === selectedDate ? 'selected' : ''} ${d === localDate() ? 'today' : ''}" data-date="${d}" aria-label="${dateLabel(d)}: ${rows.length} atividades" aria-pressed="${d === selectedDate}"><span class="day-number">${dateObj(d).getDate()}</span><span class="calendar-dots">${[...new Set(rows.map((a) => (a.goalId ? 'goal' : a.type)))].map((t) => `<i class="dot" style="background:${t === 'goal' ? goalType[2] : TYPES[t]?.[2] || '#888'}"></i>`).join('')}</span></button>`;
   }).join('');
   const matches = state.activities.filter((a) =>
-    a.title.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR')),
+    activityDisplayTitle(a, state.goals)
+      .toLocaleLowerCase('pt-BR')
+      .includes(search.toLocaleLowerCase('pt-BR')),
   );
   const rows = forDay(state, selectedDate);
-  return `${pageHead('Agenda', 'Abra espaço para seus planos.', 'add-activity', 'Atividade')}<div class="search-wrap">${icon('search')}<input id="calendar-search" placeholder="Buscar uma atividade, mesmo sem lembrar a data…" aria-label="Buscar atividade" value="${esc(search)}"></div><div id="search-results">${search ? `<section class="panel"><h3>Resultados da busca</h3>${matches.length ? matches.map((a) => activityRow({ ...a, origin: a.date, day: a.postponed?.[a.date] || a.date, done: !!a.completed?.[a.date] }, true)).join('') : '<p class="empty">Nenhuma atividade encontrada.</p>'}</section>` : ''}</div><section class="panel"><div class="calendar-top"><h2 class="month-label">${monthLabel(calendarMonth)}</h2><div class="row"><button class="chip" data-action="calendar-today">Hoje</button><button class="icon-btn" data-month="-1" aria-label="Mês anterior">${icon('left')}</button><button class="icon-btn" data-month="1" aria-label="Próximo mês">${icon('chevron')}</button></div></div><div class="calendar-grid">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].map((d) => `<div class="weekday">${d}</div>`).join('')}${cells}</div><div class="legend">${Object.values(
-    TYPES,
-  )
+  return `${pageHead('Agenda', 'Abra espaço para seus planos.', 'add-activity', 'Atividade')}<div class="search-wrap">${icon('search')}<input id="calendar-search" placeholder="Buscar uma atividade, mesmo sem lembrar a data…" aria-label="Buscar atividade" value="${esc(search)}"></div><div id="search-results">${search ? `<section class="panel"><h3>Resultados da busca</h3>${matches.length ? matches.map((a) => activityRow({ ...a, origin: a.date, day: a.postponed?.[a.date] || a.date, done: !!a.completed?.[a.date] }, true)).join('') : '<p class="empty">Nenhuma atividade encontrada.</p>'}</section>` : ''}</div><section class="panel"><div class="calendar-top"><h2 class="month-label">${monthLabel(calendarMonth)}</h2><div class="row"><button class="chip" data-action="calendar-today">Hoje</button><button class="icon-btn" data-month="-1" aria-label="Mês anterior">${icon('left')}</button><button class="icon-btn" data-month="1" aria-label="Próximo mês">${icon('chevron')}</button></div></div><div class="calendar-grid">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].map((d) => `<div class="weekday">${d}</div>`).join('')}${cells}</div><div class="legend">${[
+    ...Object.values(TYPES),
+    goalType,
+  ]
     .map((t) => `<span><i class="dot" style="background:${t[2]}"></i>${t[0]}</span>`)
     .join(
       '',
-    )}</div></section><section class="panel calendar-detail"><div class="section-title"><h2>${dateLabel(selectedDate)}</h2><span class="small muted">${rows.length} atividades</span></div>${rows.length ? rows.map((a) => activityRow(a)).join('') : empty('Um dia com espaço livre', 'O que você gostaria de cultivar nesta data?', 'add-activity', 'Adicionar atividade', 'calendar')}</section>`;
+    )}</div></section><div class="calendar-detail"><div class="section-title"><h2>${dateLabel(selectedDate)}</h2><span class="small muted">${rows.length} ${rows.length === 1 ? 'atividade' : 'atividades'}</span></div>${rows.length ? dayActivitySections(rows, 'calendar') : `<section class="panel">${empty('Um dia com espaço livre', 'O que você gostaria de cultivar nesta data?', 'add-activity', 'Adicionar atividade', 'calendar')}</section>`}</div>`;
 }
 function goalsPage() {
   return `${pageHead('Metas que florescem', 'Grandes conquistas começam com pequenos passos.', 'add-goal', 'Nova meta')}<div class="row between" style="margin-bottom:22px"><span class="small muted">${state.goals.length} metas no seu caminho</span><button class="btn ghost" data-action="goal-categories">${icon('settings')}Categorias</button></div>${
@@ -260,32 +295,112 @@ function goalsPage() {
       : `<section class="panel">${empty('O que você quer ver crescer?', 'Transforme uma ideia em uma meta e divida o caminho em etapas que entram na sua agenda.', 'add-goal', 'Criar minha primeira meta', 'target')}</section>`
   }`;
 }
-function budgetPage() {
-  const b = budget(state, budgetMonth),
-    rows = b.rows.filter((a) => budgetFilter === 'all' || a.type === budgetFilter);
-  const manual = Object.hasOwn(state.budgetOpeningBalances || {}, budgetMonth);
-  return `${pageHead('Orçamento', 'Cuide do presente. Prepare seus próximos sonhos.', 'add-payment', 'Lançamento')}
- <div class="row between wrap" style="margin-bottom:22px"><input class="month-input" type="month" id="budget-month" value="${budgetMonth}" aria-label="Mês do orçamento"><button class="btn ghost" data-action="budget-categories">${icon('settings')}Categorias</button></div>
- <div class="summary-grid budget-summary">
- <div class="summary-card opening-card"><div class="row between"><div class="label">${icon('wallet')}Saldo do mês anterior</div><button class="icon-btn" data-action="opening-balance" aria-label="Editar saldo do mês anterior">${icon('edit')}</button></div><div class="number">${money(b.opening)}</div><div class="hint">${manual ? 'Valor informado para este mês.' : 'Calculado a partir dos valores confirmados e do último saldo informado.'}</div></div>
- <div class="summary-card"><div class="label">${icon('wallet')}Recebimentos previstos</div><div class="number">${money(b.income)}</div><div class="hint">${money(b.received)} recebidos</div></div>
- <div class="summary-card"><div class="label">${icon('calendar')}Gastos previstos</div><div class="number">${money(b.expense)}</div><div class="hint">${money(b.paid)} pagos</div></div>
- <div class="summary-card reserve"><div class="label">${icon('leaf')}Reserva financeira</div><div class="number">${money(b.reserve)}</div><div class="hint">Somente valores guardados e confirmados.</div></div></div>
- <section class="budget-balance" aria-label="Saldos do mês"><div><span>Saldo atual do mês</span><strong>${money(b.balance)}</strong><p>Saldo anterior + recebidos − pagos</p></div><div><span>Saldo previsto no fim do mês</span><strong>${money(b.projected)}</strong><p>Saldo anterior + recebimentos previstos − gastos previstos</p></div></section>
- <div class="budget-layout"><section class="panel"><div class="section-title"><h2>Movimentações do mês</h2></div><div class="chips">${[
-   ['all', 'Tudo'],
-   ['payment', 'Pagamentos'],
-   ['income', 'Recebimentos'],
- ]
-   .map(
-     ([id, label]) =>
-       `<button class="chip ${budgetFilter === id ? 'active' : ''}" data-budget-filter="${id}">${label}</button>`,
-   )
-   .join(
-     '',
-   )}</div>${rows.length ? rows.map((a) => activityRow(a, true)).join('') : empty('Cada valor tem seu lugar', 'Registre pagamentos e recebimentos para acompanhar seu mês.', 'add-payment', 'Adicionar lançamento', 'wallet')}</section>
- <section class="panel" style="margin-top:0"><h2>Para onde vai</h2><p class="hint" style="margin-top:6px">Gastos previstos por categoria, incluindo as suas.</p>${b.categories.map((c) => `<div class="category-line"><div class="row between"><span>${esc(c.name)}</span><span>${money(c.amount)}</span></div><div class="bar"><span style="width:${b.expense ? (c.amount / b.expense) * 100 : 0}%"></span></div></div>`).join('') || '<p class="empty small">Crie suas categorias para organizar os pagamentos.</p>'}</section></div>`;
+function budgetSection(id, title, symbol, content) {
+  const open = budgetSectionsOpen.has(id);
+  return `<section class="panel budget-section"><h2><button type="button" class="movements-toggle" data-action="toggle-budget-section" data-section="${id}" aria-expanded="${open}" aria-controls="budget-content-${id}"><span class="budget-section-title">${icon(symbol)}${title}</span><span class="movements-symbol" aria-hidden="true">${open ? '−' : '+'}</span></button></h2><div class="budget-section-content" id="budget-content-${id}"${open ? '' : ' hidden'}>${content}</div></section>`;
 }
+function budgetPage() {
+  const b = budget(state, budgetMonth);
+  const savingsIds = new Set(
+    state.categories.filter((c) => c.kind === 'budget' && c.savings).map((c) => c.id),
+  );
+  const receipts = b.rows.filter((a) => a.type === 'income');
+  const savings = b.rows.filter((a) => a.type === 'payment' && savingsIds.has(a.category));
+  const expenses = b.rows.filter((a) => a.type === 'payment' && !savingsIds.has(a.category));
+  const total = (rows) => rows.reduce((n, a) => n + (a.amount || 0), 0);
+  const expenseTotal = total(expenses),
+    expensePaid = total(expenses.filter((a) => a.done));
+  const savingsTotal = total(savings),
+    savingsPaid = total(savings.filter((a) => a.done));
+  const manual = Object.hasOwn(state.budgetOpeningBalances || {}, budgetMonth);
+  const totals = (items) =>
+    `<dl class="budget-section-totals">${items.map(([label, amount]) => `<div><dt>${label}</dt><dd>${money(amount)}</dd></div>`).join('')}</dl>`;
+  const list = (rows, message) =>
+    rows.length
+      ? rows.map((a) => activityRow(a, true)).join('')
+      : `<p class="empty small">${message}</p>`;
+  const categories = (items, sum) =>
+    items
+      .map(
+        (c) =>
+          `<button type="button" class="category-line category-link" data-action="budget-category-details" data-category="${esc(c.id)}" aria-label="Ver lançamentos de ${esc(c.name)}"><div class="row between"><span>${esc(c.name)}</span><span>${money(c.amount)}</span></div><div class="bar" aria-hidden="true"><span style="width:${sum ? (c.amount / sum) * 100 : 0}%"></span></div></button>`,
+      )
+      .join('');
+  return `${pageHead('Orçamento', 'Cuide do presente. Prepare seus próximos sonhos.', 'add-payment', 'Lançamento')}
+    <div class="row between wrap" style="margin-bottom:22px"><input class="month-input" type="month" id="budget-month" value="${budgetMonth}" aria-label="Mês do orçamento"><button class="btn ghost" data-action="budget-categories">${icon('settings')}Categorias</button></div>
+    <div class="section-title"><h2>Movimentações do mês</h2></div>
+    <div class="budget-sections">
+      ${budgetSection(
+        'income',
+        'Recebimentos',
+        'banknotes',
+        `${totals([
+          ['Previstos no mês', b.income],
+          ['Recebidos', b.received],
+          ['A receber', b.income - b.received],
+        ])}${list(receipts, 'Nenhum recebimento previsto para este mês.')}`,
+      )}
+      ${budgetSection(
+        'expenses',
+        'Gastos',
+        'wallet',
+        `${totals([
+          ['Previstos no mês', expenseTotal],
+          ['Pagos', expensePaid],
+          ['Em aberto', expenseTotal - expensePaid],
+        ])}${list(expenses, 'Nenhum gasto previsto para este mês.')}<div class="budget-category-breakdown"><h3>Para onde vai</h3><p class="hint">Selecione uma categoria para ver os lançamentos do mês. Os valores destinados à reserva estão na seção Reserva financeira.</p>${
+          categories(
+            b.categories.filter((c) => !c.savings),
+            expenseTotal,
+          ) || '<p class="empty small">Crie suas categorias para organizar os pagamentos.</p>'
+        }</div>`,
+      )}
+      ${budgetSection(
+        'reserve',
+        'Reserva financeira',
+        'piggy',
+        `${totals([
+          ['Total guardado', b.reserve],
+          ['Previsto guardar no mês', savingsTotal],
+          ['Guardado no mês', savingsPaid],
+        ])}<p class="hint">O total guardado reúne somente os valores confirmados, de todos os meses. Os lançamentos em aberto entram na reserva quando você os confirma.</p><h3 class="budget-subtitle">Lançamentos do mês</h3>${list(savings, 'Nenhum valor previsto para guardar neste mês.')}${categories(
+          b.categories.filter((c) => c.savings),
+          savingsTotal,
+        )}`,
+      )}
+      ${budgetSection('opening', 'Saldo do mês anterior', 'coins', `${totals([['Saldo do mês anterior', b.opening]])}<p class="hint">${manual ? 'Valor informado para este mês.' : 'Calculado a partir dos valores confirmados e do último saldo informado.'}</p><button class="btn secondary budget-edit-opening" data-action="opening-balance">${icon('edit')}Editar saldo do mês anterior</button><div class="budget-balance" aria-label="Saldos do mês"><div><span>Saldo atual do mês</span><strong>${money(b.balance)}</strong><p>Saldo anterior + recebidos − gastos pagos − valores guardados</p></div><div><span>Saldo previsto no fim do mês</span><strong>${money(b.projected)}</strong><p>Saldo anterior + recebimentos previstos − gastos previstos − valores previstos para guardar</p></div></div>`)}
+    </div>`;
+}
+
+function showBudgetCategory(categoryId) {
+  const details = budgetCategoryDetails(state, budgetMonth, categoryId);
+  if (!details) return toast('Categoria não encontrada.');
+  const { category, rows, total, paid, unpaid } = details;
+  openModal(
+    esc(category.name),
+    `<p class="modal-description">${monthLabel(budgetMonth)} · ${rows.length} ${rows.length === 1 ? 'lançamento' : 'lançamentos'}</p>
+    <dl class="category-totals">
+      <div><dt>Total do mês</dt><dd>${money(total)}</dd></div>
+      <div><dt>Pago</dt><dd>${money(paid)}</dd></div>
+      <div><dt>Em aberto</dt><dd>${money(unpaid)}</dd></div>
+    </dl>
+    ${
+      rows.length
+        ? `<ol class="category-transactions" aria-label="Lançamentos da categoria">${rows
+            .map(
+              (item) =>
+                `<li class="category-transaction">
+        <div><h3>${esc(item.title)}</h3><p class="hint">${shortDate(item.day)}${item.time ? ' · ' + esc(item.time) : ''}${item.postponed?.[item.origin] ? ' · Adiado' : ''}</p></div>
+        <div class="category-transaction-value"><strong>${money(item.amount)}</strong><span class="payment-status ${item.done ? 'paid' : 'unpaid'}">${item.done ? 'Pago' : 'Em aberto'}</span></div>
+      </li>`,
+            )
+            .join('')}</ol>`
+        : '<p class="empty small">Nenhum lançamento nesta categoria no mês selecionado.</p>'
+    }
+    <div class="form-actions"><button class="btn secondary" data-action="close-modal">Voltar ao orçamento</button></div>`,
+  );
+}
+
 function healthPage() {
   const today = localDate(),
     rows = between(state, today, addDays(today, 30)).filter((a) => a.type === 'health');
@@ -308,53 +423,55 @@ function healthPage() {
   }</section></div>`;
 }
 function chartMarkup() {
-  const logs = state.logs
+  const monthLogs = state.logs
     .filter((l) => l.date.startsWith(wellnessMonth))
     .sort((a, b) => a.date.localeCompare(b.date));
-  if (!logs.length)
-    return empty(
-      'Seu mês começa com um registro',
-      'Registre como você está e acompanhe humor e qualidade do sono ao longo do mês.',
-      'daily-log',
-      'Registrar meu dia',
-      'smile',
-    );
+  const logs = monthLogs.filter((l) => l.scaleVersion === 2);
+  const oldCount = monthLogs.length - logs.length;
   const days = dateObj(monthBounds(wellnessMonth)[1]).getDate();
-  const x = (d) => 32 + ((Number(d.slice(-2)) - 1) / (days - 1)) * 448,
-    y = (v) => 160 - (v - 1) * 32;
-  return `<div class="chart-wrap"><svg class="chart" viewBox="0 0 510 195" role="img" aria-label="Gráfico mensal de humor e qualidade do sono, de 1 a 5"><title>Humor e sono em ${monthLabel(wellnessMonth)}</title>${[1, 2, 3, 4, 5].map((v) => `<line x1="32" y1="${y(v)}" x2="480" y2="${y(v)}" stroke="#e9ecdf" stroke-dasharray="3 4"/><text x="11" y="${y(v) + 4}">${v}</text>`).join('')}${[1, 5, 10, 15, 20, 25, days].map((d) => `<text x="${32 + ((d - 1) / (days - 1)) * 448}" y="184" text-anchor="middle">${d}</text>`).join('')}${[
-    ['sleepQuality', '#bb9876'],
-    ['mood', '#7e9564'],
-  ]
-    .map(
-      ([key, color]) =>
-        `${logs
-          .slice(1)
-          .map((l, i) =>
-            Number(l.date.slice(-2)) - Number(logs[i].date.slice(-2)) === 1
-              ? `<line x1="${x(logs[i].date)}" y1="${y(logs[i][key])}" x2="${x(l.date)}" y2="${y(l[key])}" stroke="${color}" stroke-width="2.5"/>`
-              : '',
-          )
-          .join(
-            '',
-          )}${logs.map((l) => `<circle cx="${x(l.date)}" cy="${y(l[key])}" r="4" fill="${color}"><title>${shortDate(l.date)}: ${key === 'mood' ? moods[l[key] - 1] : sleeps[l[key] - 1]}</title></circle>`).join('')}`,
-    )
-    .join(
-      '',
-    )}</svg><div class="chart-legend"><span><i class="dot" style="background:#7e9564"></i> Humor</span><span><i class="dot" style="background:#bb9876"></i> Qualidade do sono</span></div><p class="hint" style="margin-top:15px">Escala de 1 a 5, na ordem das opções do diário. Dias sem registro ficam em branco.</p></div>`;
+  const x = (d) => 38 + ((Number(d.slice(-2)) - 1) / (days - 1)) * 580;
+  const y = (score) => 196 - (score - 1) * 40;
+  const series = WELLBEING_SCALES.filter((s) => !hiddenChartSeries.has(s.key));
+  const legend = `<div class="wellbeing-legend" aria-label="Séries do gráfico">${WELLBEING_SCALES.map((s) => `<button type="button" class="chip" data-action="chart-series" data-series="${s.key}" aria-pressed="${!hiddenChartSeries.has(s.key)}"><i class="dot" style="background:${s.color}"></i>${s.title}</button>`).join('')}</div>`;
+  const chart = logs.length
+    ? `<div class="chart-wrap"><svg class="chart wellbeing-chart" viewBox="0 0 650 235" role="img" aria-label="Gráfico mensal das cinco escalas de saúde e bem-estar, pontuação de 1 a 5"><title>Saúde e bem-estar em ${monthLabel(wellnessMonth)}</title>${[1, 2, 3, 4, 5].map((v) => `<line x1="38" y1="${y(v)}" x2="618" y2="${y(v)}" stroke="#dfd4c9" stroke-dasharray="3 4"/><text x="14" y="${y(v) + 4}">${v}</text>`).join('')}${[1, 5, 10, 15, 20, 25, days].map((d) => `<text x="${x(wellnessMonth + '-' + String(d).padStart(2, '0'))}" y="224" text-anchor="middle">${d}</text>`).join('')}${series
+        .map((s) => {
+          const points = logs.filter((l) => wellbeingScore(l, s.key) !== null);
+          const lines = points
+            .slice(1)
+            .map((l, i) =>
+              addDays(points[i].date, 1) === l.date
+                ? `<line x1="${x(points[i].date)}" y1="${y(wellbeingScore(points[i], s.key))}" x2="${x(l.date)}" y2="${y(wellbeingScore(l, s.key))}" stroke="${s.color}" stroke-width="2"/>`
+                : '',
+            )
+            .join('');
+          return `<g>${lines}${points.map((l) => `<circle cx="${x(l.date)}" cy="${y(wellbeingScore(l, s.key))}" r="4" fill="${s.color}" stroke="var(--paper)" stroke-width="1"><title>${shortDate(l.date)} · ${s.title}: ${wellbeingScore(l, s.key)} — ${esc(wellbeingLabel(l, s.key))}</title></circle>`).join('')}</g>`;
+        })
+        .join(
+          '',
+        )}</svg>${legend}<p class="hint">Dias do mês no eixo horizontal; pontuação de 1 a 5 no vertical. Toque nos nomes acima para mostrar ou ocultar cada linha. Dias sem registro ficam em branco.</p></div>`
+    : empty(
+        'Seu novo gráfico começa com um registro',
+        'Preencha as cinco escalas para acompanhar seu mês.',
+        'daily-log',
+        'Registrar meu dia',
+        'heart',
+      );
+  return `${chart}${oldCount ? `<p class="hint legacy-scale">${oldCount} ${oldCount === 1 ? 'registro anterior preservado' : 'registros anteriores preservados'} no diário. A escala mudou: eles não entram neste gráfico. Ao editar, confirme as cinco respostas na nova escala.</p>` : ''}<details class="score-guide"><summary>Ver escala de pontuação</summary><div class="table-scroll"><table><caption>Pontuações definidas para cada tópico</caption><thead><tr><th scope="col">Tópico</th>${[1, 2, 3, 4, 5].map((v) => `<th scope="col">${v}</th>`).join('')}</tr></thead><tbody>${WELLBEING_SCALES.map((s) => `<tr><th scope="row">${s.title}</th>${s.labels.map((label) => `<td>${label}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>${logs.length ? `<details class="score-guide"><summary>Ver registros do gráfico em tabela</summary><div class="table-scroll"><table><thead><tr><th scope="col">Data</th>${WELLBEING_SCALES.map((s) => `<th scope="col">${s.title}</th>`).join('')}</tr></thead><tbody>${logs.map((l) => `<tr><th scope="row">${shortDate(l.date)}</th>${WELLBEING_SCALES.map((s) => `<td>${wellbeingScore(l, s.key) ?? '—'} · ${esc(wellbeingLabel(l, s.key))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>` : ''}`;
 }
+
 function wellnessPage() {
   const log = state.logs.find((l) => l.date === localDate()),
     history = state.logs
       .filter((l) => l.date.startsWith(wellnessMonth))
       .sort((a, b) => b.date.localeCompare(a.date));
-  return `<div class="section-title care-section-title"><h2>Bem-estar no dia a dia</h2>${btn(log ? 'Editar meu dia' : 'Registrar meu dia', 'daily-log')}</div><div class="wellness-grid"><section class="panel"><div class="row between wrap"><h2>Seu mês em sentimentos</h2><input class="month-input" type="month" id="wellness-month" value="${wellnessMonth}" aria-label="Mês do gráfico"></div>${chartMarkup()}</section><section class="panel" style="margin-top:0"><div class="eyebrow">UM MOMENTO PARA VOCÊ</div><h2 style="margin-top:14px">Como você está hoje?</h2><div class="mood-options">${moods.map((m, i) => `<button class="mood-option ${log?.mood === i + 1 ? 'active' : ''}" data-mood="${i + 1}" aria-label="${m}"><span class="face">${faces[i]}</span>${m}</button>`).join('')}</div><p class="hint">Não existe resposta certa. Todos os sentimentos têm espaço aqui.</p>${log ? `<div style="margin-top:22px" class="stack"><p class="small">${icon('moon')} ${log.sleepHours} horas de sono · ${sleeps[log.sleepQuality - 1]}</p><p class="small">${icon('sun')} ${esc(log.exercise || 'Sem atividade física hoje')}</p></div>` : ''}</section></div><section class="panel" style="margin-top:22px"><h2>Seu diário</h2>${history.length ? history.map((l) => `<details class="log-history"><summary>${shortDate(l.date)} · ${moods[l.mood - 1]} · ${l.sleepHours}h de sono</summary><div class="row between"><p>Sono ${sleeps[l.sleepQuality - 1].toLowerCase()} · Energia: ${esc(l.energy)}<br>Atividade física: ${esc(l.exercise || 'Não realizada')}<br>Pensamentos: ${esc(l.speed)} · ${esc(l.content)}<br>Desconfortos: ${esc(l.pain || 'Nenhum registro')}<br>${esc(l.observations || '')}</p><div class="row"><button class="icon-btn" data-action="edit-log" data-date="${l.date}" aria-label="Editar registro">${icon('edit')}</button><button class="icon-btn" data-action="delete-log" data-date="${l.date}" aria-label="Excluir registro">${icon('trash')}</button></div></div></details>`).join('') : '<p class="empty small">Seu histórico vai aparecer aqui, um dia de cada vez.</p>'}</section>`;
+  return `<div class="section-title care-section-title"><h2>Bem-estar no dia a dia</h2>${btn(log ? 'Editar meu dia' : 'Registrar meu dia', 'daily-log')}</div><div class="wellness-grid"><section class="panel"><div class="row between wrap"><h2>Saúde e bem-estar no mês</h2><input class="month-input" type="month" id="wellness-month" value="${wellnessMonth}" aria-label="Mês do gráfico"></div>${chartMarkup()}</section><section class="panel" style="margin-top:0"><div class="eyebrow">UM MOMENTO PARA VOCÊ</div><h2 style="margin-top:14px">Como você está hoje?</h2><div class="mood-options">${moods.map((m, i) => `<button class="mood-option ${log?.scaleVersion === 2 && log.mood === i + 1 ? 'active' : ''}" data-mood="${i + 1}" aria-label="${m}"><span class="face">${faces[i]}</span>${m}</button>`).join('')}</div><p class="hint">Não existe resposta certa. Todos os sentimentos têm espaço aqui.</p>${log ? `<div style="margin-top:22px" class="stack"><p class="small">${icon('moon')} ${log.sleepHours} horas de sono · ${esc(wellbeingLabel(log, 'sleepQuality'))}</p><p class="small">${icon('sun')} ${esc(log.exercise || 'Sem atividade física hoje')}</p></div>` : ''}</section></div><section class="panel" style="margin-top:22px"><h2>Seu diário</h2>${history.length ? history.map((l) => `<details class="log-history"><summary>${shortDate(l.date)} · ${esc(wellbeingLabel(l, 'mood'))} · ${l.sleepHours}h de sono</summary><div class="row between"><p>Sono ${esc(wellbeingLabel(l, 'sleepQuality').toLowerCase())} · Energia: ${esc(l.energy)}<br>Atividade física: ${esc(l.exercise || 'Não realizada')}<br>Pensamentos: ${esc(l.speed)} · ${esc(l.content)}<br>Desconfortos: ${esc(l.pain || 'Nenhum registro')}<br>${esc(l.observations || '')}</p><div class="row"><button class="icon-btn" data-action="edit-log" data-date="${l.date}" aria-label="Editar registro">${icon('edit')}</button><button class="icon-btn" data-action="delete-log" data-date="${l.date}" aria-label="Excluir registro">${icon('trash')}</button></div></div></details>`).join('') : '<p class="empty small">Seu histórico vai aparecer aqui, um dia de cada vez.</p>'}</section>`;
 }
 function carePage() {
   return `${pageHead('Saúde e bem-estar', 'Um espaço para escutar, acompanhar e cuidar de você.')}<section class="care-section" aria-label="Bem-estar e diário">${wellnessPage()}</section><section class="care-section" aria-label="Consultas, remédios e anotações">${healthPage()}</section>`;
 }
 function renderAuth() {
-  app.innerHTML = `<main class="auth"><section class="auth-art"><div class="brand">${brand()}</div><div class="intro"><div class="eyebrow" style="margin-bottom:24px">UM NOVO JEITO DE CULTIVAR SEUS DIAS</div><h1>Uma vida mais leve.<br>Uma folha<br>de cada vez.</h1><p>Seus planos, seus cuidados e seus sonhos encontram um lugar aqui.</p></div><img class="auth-scene" src="/scene.svg" alt="Uma mesa acolhedora com café fumegante, livros e uma planta"><p class="auth-caption">Organize. Cuide. Floresça no seu tempo.</p></section><section class="auth-right"><div class="auth-box"><div class="brand auth-mobile-logo">${brand()}</div><div class="eyebrow">${authMode === 'register' ? 'SEU PRÓXIMO CAPÍTULO' : 'QUE BOM TER VOCÊ POR AQUI'}</div><h2>${authMode === 'register' ? 'Vamos começar?' : 'Bem-vindo de volta.'}</h2><p>${authMode === 'register' ? 'Crie seu espaço para organizar a rotina e cuidar do que faz bem a você.' : 'Entre para continuar cultivando seus planos.'}</p><div class="auth-install"><button type="button" class="btn secondary" data-action="install">${icon('download')}Instalar aplicativo</button><p class="hint">Tenha o Vida em Folha na tela inicial do seu celular.</p></div><form id="auth-form">${authMode === 'register' ? '<label>Como você gosta de ser chamado?<input name="name" placeholder="Seu nome" autocomplete="given-name" maxlength="60" required></label>' : ''}<label>Endereço de e-mail<input name="email" type="email" placeholder="voce@exemplo.com" autocomplete="email" maxlength="254" required></label><label>Senha<input name="password" type="password" placeholder="Pelo menos 8 caracteres" autocomplete="${authMode === 'register' ? 'new-password' : 'current-password'}" minlength="8" maxlength="128" required></label><p id="auth-error" class="error" role="alert"></p><button class="btn" type="submit">${authMode === 'register' ? 'Criar meu espaço' : 'Entrar no meu espaço'} ${icon('leaf')}</button></form><div class="auth-switch">${authMode === 'register' ? 'Já tem uma conta?' : 'Ainda não tem uma conta?'} <button class="text-btn" data-action="auth-switch">${authMode === 'register' ? 'Entrar' : 'Criar conta'}</button></div><div class="auth-divider"></div><button class="demo-link" data-action="demo">${icon('sun')}Conhecer o aplicativo primeiro</button><div class="privacy-line">${icon('lock')}Seu espaço é pessoal. Seus dados também.</div></div></section></main>`;
+  app.innerHTML = `<main class="auth"><section class="auth-art"><div class="brand">${brand()}</div><div class="intro"><div class="eyebrow" style="margin-bottom:24px">UM NOVO JEITO DE CULTIVAR SEUS DIAS</div><h1>Uma vida mais leve.<br>Uma folha<br>de cada vez.</h1><p>Seus planos, seus cuidados e seus sonhos encontram um lugar aqui.</p></div><img class="auth-scene" src="./scene.svg" alt="Uma mesa acolhedora com café fumegante, livros e uma planta"><p class="auth-caption">Organize. Cuide. Floresça no seu tempo.</p></section><section class="auth-right"><div class="auth-box"><div class="brand auth-mobile-logo">${brand()}</div><div class="eyebrow">${authMode === 'register' ? 'SEU PRÓXIMO CAPÍTULO' : 'QUE BOM TER VOCÊ POR AQUI'}</div><h2>${authMode === 'register' ? 'Vamos começar?' : 'Bem-vindo de volta.'}</h2><p>${authMode === 'register' ? 'Crie seu espaço para organizar a rotina e cuidar do que faz bem a você.' : 'Entre para continuar cultivando seus planos.'}</p><div class="auth-install"><button type="button" class="btn secondary" data-action="install">${icon('download')}Instalar aplicativo</button><p class="hint">Tenha o Vida em Folha na tela inicial do seu celular.</p></div><form id="auth-form">${authMode === 'register' ? '<label>Como você gosta de ser chamado?<input name="name" placeholder="Seu nome" autocomplete="given-name" maxlength="60" required></label>' : ''}<label>Endereço de e-mail<input name="email" type="email" placeholder="voce@exemplo.com" autocomplete="email" maxlength="254" required></label><label>Senha<input name="password" type="password" placeholder="Pelo menos 8 caracteres" autocomplete="${authMode === 'register' ? 'new-password' : 'current-password'}" minlength="8" maxlength="128" required></label><p id="auth-error" class="error" role="alert"></p><button class="btn" type="submit">${authMode === 'register' ? 'Criar meu espaço' : 'Entrar no meu espaço'} ${icon('leaf')}</button></form><div class="auth-switch">${authMode === 'register' ? 'Já tem uma conta?' : 'Ainda não tem uma conta?'} <button class="text-btn" data-action="auth-switch">${authMode === 'register' ? 'Entrar' : 'Criar conta'}</button></div><div class="auth-divider"></div><button class="demo-link" data-action="demo">${icon('sun')}Conhecer o aplicativo primeiro</button><div class="privacy-line">${icon('lock')}Seu espaço é pessoal. Seus dados também.</div></div></section></main>`;
 }
 function openModal(title, html) {
   modal.innerHTML = `<div class="modal-head"><h2>${title}</h2><button class="icon-btn" data-action="close-modal" aria-label="Fechar">${icon('close')}</button></div>${html}`;
@@ -362,6 +479,17 @@ function openModal(title, html) {
 }
 function formEnd(label = 'Salvar') {
   return `<p class="error" id="form-error" role="alert"></p><div class="form-actions"><button type="button" class="btn secondary" data-action="close-modal">Cancelar</button><button type="submit" class="btn">${label}</button></div>`;
+}
+function activityDetails(id, origin, day) {
+  const a = state.activities.find((item) => item.id === id);
+  if (!a) return;
+  origin ||= a.date;
+  day ||= a.postponed?.[origin] || origin;
+  const type = a.goalId ? goalType : TYPES[a.type] || TYPES.task;
+  openModal(
+    esc(activityDisplayTitle(a, state.goals)),
+    `<p class="modal-description">${type[0]} · ${dateLabel(day)}${a.time ? ' · ' + esc(a.time) : ''}<br>${a.completed?.[origin] ? 'Concluída' : 'Ainda não concluída'}</p><h3>Anotações</h3><div class="activity-notes">${esc(a.description || 'Nenhuma anotação nesta atividade.')}</div><div class="form-actions"><button type="button" class="btn secondary" data-action="close-modal">Fechar</button><button type="button" class="btn" data-action="edit-activity" data-id="${a.id}">Editar atividade</button></div>`,
+  );
 }
 function activityForm(id = '', type = 'task', goalId = '') {
   const a = state.activities.find((a) => a.id === id) || {
@@ -435,7 +563,7 @@ function goalForm(id = '') {
       .map((c) => option(c.id, c.name, g?.category || 'g0'))
       .join(
         '',
-      )}</select></label><label>Prazo<select name="horizon">${option('medium', 'Médio prazo', g?.horizon || 'medium')}${option('long', 'Longo prazo', g?.horizon)}</select></label><label class="full">Por que isso é importante para você?<textarea name="description" maxlength="2000">${esc(g?.description || '')}</textarea></label></div>${!g ? `<h3 style="margin-top:24px">Pequenos passos</h3><p class="hint" id="step-hint">Cada etapa vira uma tarefa na data escolhida.</p><div id="steps"></div><button type="button" class="btn ghost" data-action="new-step">${icon('plus')}Adicionar etapa</button>` : '<p class="hint" style="margin-top:20px">As etapas existentes mantêm seus dados. Você pode editar cada uma no cartão da meta.</p>'}${formEnd(g ? 'Salvar meta' : 'Criar meta')}</form>`,
+      )}</select></label><label>Prazo<select name="horizon">${option('medium', 'Médio prazo', g?.horizon || 'medium')}${option('long', 'Longo prazo', g?.horizon)}</select></label><label class="full">Por que isso é importante para você?<textarea name="description" maxlength="2000">${esc(g?.description || '')}</textarea></label></div>${!g ? `<h3 style="margin-top:24px">Pequenos passos</h3><p class="hint" id="step-hint">Cada etapa aparece no grupo Metas da Agenda e de Hoje, na data escolhida.</p><div id="steps"></div><button type="button" class="btn ghost" data-action="new-step">${icon('plus')}Adicionar etapa</button>` : '<p class="hint" style="margin-top:20px">As etapas existentes mantêm seus dados. Você pode editar cada uma no cartão da meta.</p>'}${formEnd(g ? 'Salvar meta' : 'Criar meta')}</form>`,
   );
   if (!g) addStepInput();
 }
@@ -458,16 +586,22 @@ function updateGoalMoney() {
   });
   if ($('#step-hint'))
     $('#step-hint').textContent = saving
-      ? 'Cada etapa vira um pagamento em Dinheiro guardado. A reserva aumenta quando você confirma o pagamento.'
-      : 'Cada etapa vira uma tarefa na data escolhida.';
+      ? 'Cada etapa aparece em Metas e como pagamento em Dinheiro guardado. A reserva aumenta quando você confirma o pagamento.'
+      : 'Cada etapa aparece no grupo Metas da Agenda e de Hoje, na data escolhida.';
 }
 function dailyLog(date = localDate(), mood) {
   const l = state.logs.find((l) => l.date === date) || {};
+  const fields = WELLBEING_SCALES.map((s) => {
+    const numeric = ['mood', 'sleepQuality'].includes(s.key);
+    const current = s.key === 'mood' && mood ? mood : l.scaleVersion === 2 ? l[s.key] : '';
+    return `<label>${s.question}<select name="${s.key}" required>${option('', 'Selecione uma opção', current)}${s.labels.map((label, i) => option(numeric ? i + 1 : label, `${i + 1} — ${label}`, current)).join('')}</select></label>`;
+  }).join('');
   openModal(
     'Um momento para você',
-    `<p class="modal-description">Perceba seu corpo e seus sentimentos, sem julgamentos.</p><form id="log-form"><div class="form-grid"><label class="full">Data<input type="date" name="date" value="${date}" max="${localDate()}" required></label><label>Como você está se sentindo?<select name="mood">${options(moods, mood || l.mood || 3)}</select></label><label>Nível de energia<select name="energy">${['Muito baixa', 'Baixa', 'Normal', 'Ativa', 'Muito ativa'].map((v) => option(v, v, l.energy || 'Normal')).join('')}</select></label><label>Qualidade do sono<select name="sleepQuality">${options(sleeps, l.sleepQuality || 3)}</select></label><label>Horas de sono<select name="sleepHours">${[5, 6, 7, 8, 9, 10].map((v) => option(v, v + ' horas', l.sleepHours || 7)).join('')}</select></label><label class="full">Atividade física do dia<input name="exercise" maxlength="200" placeholder="Ex.: Caminhada, musculação, bike" value="${esc(l.exercise || '')}"><span class="hint">Pode deixar em branco se não realizou atividade física.</span></label><label class="full">Velocidade dos pensamentos<select name="speed">${['Muito lento', 'Lento', 'Um pouco mais lento', 'Normal', 'Um pouco mais acelerado', 'Acelerado'].map((v) => option(v, v, l.speed || 'Normal')).join('')}</select></label><label class="full">Conteúdo dos pensamentos<select name="content">${['Muito negativo', 'Um pouco negativo', 'Equilibrado', 'Positivo', 'Muito positivo'].map((v) => option(v, v, l.content || 'Equilibrado')).join('')}</select></label><label class="full">Desconfortos, dores ou sintomas<textarea name="pain" maxlength="4000" placeholder="O que seu corpo está dizendo hoje?">${esc(l.pain || '')}</textarea></label><label class="full">Observações<textarea name="observations" maxlength="4000" placeholder="Algo mais que você gostaria de registrar?">${esc(l.observations || '')}</textarea></label></div>${formEnd('Guardar meu registro')}</form>`,
+    `<p class="modal-description">Perceba seu corpo e seus sentimentos, sem julgamentos. Cada opção corresponde à pontuação de 1 a 5 da sua tabela.</p>${l.date && l.scaleVersion !== 2 ? '<p class="hint legacy-scale">Este registro usa a escala anterior. Confirme as cinco respostas antes de salvar na nova escala.</p>' : ''}<form id="log-form"><div class="form-grid"><label class="full">Data<input type="date" name="date" value="${date}" max="${localDate()}" required></label>${fields}<label>Horas de sono<select name="sleepHours">${[5, 6, 7, 8, 9, 10].map((v) => option(v, v + ' horas', l.sleepHours || 7)).join('')}</select></label><label class="full">Atividade física do dia<input name="exercise" maxlength="200" placeholder="Ex.: Caminhada, musculação, bike" value="${esc(l.exercise || '')}"><span class="hint">Pode deixar em branco se não realizou atividade física.</span></label><label class="full">Desconfortos, dores ou sintomas<textarea name="pain" maxlength="4000" placeholder="O que seu corpo está dizendo hoje?">${esc(l.pain || '')}</textarea></label><label class="full">Observações<textarea name="observations" maxlength="4000" placeholder="Algo mais que você gostaria de registrar?">${esc(l.observations || '')}</textarea></label></div>${formEnd('Guardar meu registro')}</form>`,
   );
 }
+
 function noteForm(id = '') {
   const n = state.notes.find((n) => n.id === id);
   openModal(
@@ -547,7 +681,7 @@ async function checkReminders() {
         if (reg)
           await reg.showNotification('Vida em Folha', {
             body: a.title,
-            icon: '/icon.svg',
+            icon: './icon.svg',
             tag: key,
           });
         else new Notification('Vida em Folha', { body: a.title, tag: key });
@@ -621,10 +755,11 @@ function makeDemo() {
       mood: [3, 4, 3, 2, 4, 4, 3, 5, 4, 3, 4, 5, 3][12 - i],
       sleepQuality: [3, 4, 3, 2, 3, 4, 4, 4, 3, 3, 4, 5, 4][12 - i],
       sleepHours: 7,
-      energy: 'Normal',
+      scaleVersion: 2,
+      energy: WELLBEING_SCALES[1].labels[i % 5],
       exercise: i % 2 ? 'Caminhada de 30 minutos' : '',
-      speed: 'Normal',
-      content: 'Equilibrado',
+      speed: WELLBEING_SCALES[3].labels[(i + 2) % 5],
+      content: WELLBEING_SCALES[4].labels[(i + 3) % 5],
       pain: '',
       observations: '',
     });
@@ -646,12 +781,7 @@ document.addEventListener('click', async (e) => {
       window.scrollTo(0, 0);
       return;
     }
-    if (el.dataset.budgetFilter) {
-      budgetFilter = el.dataset.budgetFilter;
-      render();
-      return;
-    }
-    if (el.dataset.month) {
+    if (el.dataset.month && !el.dataset.action) {
       const d = dateObj(calendarMonth + '-01');
       d.setMonth(d.getMonth() + Number(el.dataset.month));
       calendarMonth = localDate(d).slice(0, 7);
@@ -670,6 +800,24 @@ document.addEventListener('click', async (e) => {
     const id = el.dataset.id,
       action = el.dataset.action;
     switch (action) {
+      case 'view-activity':
+        activityDetails(id, el.dataset.origin, el.dataset.day);
+        break;
+      case 'chart-series':
+        if (hiddenChartSeries.has(el.dataset.series)) hiddenChartSeries.delete(el.dataset.series);
+        else hiddenChartSeries.add(el.dataset.series);
+        render();
+        break;
+      case 'toggle-budget-section': {
+        const section = el.dataset.section;
+        const open = !budgetSectionsOpen.has(section);
+        if (open) budgetSectionsOpen.add(section);
+        else budgetSectionsOpen.delete(section);
+        el.setAttribute('aria-expanded', String(open));
+        el.querySelector('.movements-symbol').textContent = open ? '−' : '+';
+        $(`#budget-content-${section}`).hidden = !open;
+        break;
+      }
       case 'close-modal':
         modal.close();
         break;
@@ -681,6 +829,7 @@ document.addEventListener('click', async (e) => {
         makeDemo();
         break;
       case 'exit-demo':
+        budgetSectionsOpen.clear();
         demo = false;
         user = null;
         state = null;
@@ -689,6 +838,7 @@ document.addEventListener('click', async (e) => {
         renderAuth();
         break;
       case 'logout':
+        budgetSectionsOpen.clear();
         if (!demo) await request('logout', {});
         demo = false;
         state = null;
@@ -796,6 +946,9 @@ document.addEventListener('click', async (e) => {
       case 'budget-categories':
         categories('budget');
         break;
+      case 'budget-category-details':
+        showBudgetCategory(el.dataset.category);
+        break;
       case 'delete-category': {
         const used =
           state.activities.some((a) => a.category === id) ||
@@ -876,6 +1029,7 @@ document.addEventListener('change', (e) => {
   }
   if (e.target.id === 'budget-month' && e.target.value) {
     budgetMonth = e.target.value;
+    budgetSectionsOpen.clear();
     render();
   }
   if (e.target.id === 'wellness-month' && e.target.value) {
@@ -1017,10 +1171,13 @@ document.addEventListener('submit', async (e) => {
     if (form.id === 'log-form') {
       const log = {
         ...values,
+        scaleVersion: 2,
         mood: Number(values.mood),
         sleepHours: Number(values.sleepHours),
         sleepQuality: Number(values.sleepQuality),
       };
+      if (WELLBEING_SCALES.some((s) => wellbeingScore(log, s.key) === null))
+        throw new Error('Preencha as cinco escalas do registro.');
       ok = await commit((d) => {
         d.logs = d.logs.filter((l) => l.date !== log.date);
         d.logs.push(log);
@@ -1105,7 +1262,8 @@ window.addEventListener('online', () => {
 });
 setInterval(sync, 30000);
 setInterval(checkReminders, 20000);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator)
+  navigator.serviceWorker.register(new URL('./sw.js', import.meta.url)).catch(() => {});
 try {
   const r = await request('state');
   user = r.user;
