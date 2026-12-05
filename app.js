@@ -225,8 +225,7 @@ function homePage() {
 function pageHead(title, subtitle, action, label) {
   return `<div class="page-head"><div><h1>${title}</h1><p>${subtitle}</p></div>${action ? btn(label, action) : ''}</div>`;
 }
-function todayPage() {
-  const rows = forDay(state, selectedDate);
+function dayActivitySections(rows, prefix) {
   const sections = [
     ['appointment', 'Compromissos'],
     ['task', 'Tarefas'],
@@ -236,14 +235,18 @@ function todayPage() {
     ['health', 'Saúde'],
     ['income', 'Recebimentos'],
   ];
-  const groups = sections
+  return sections
     .map(([type, title]) => {
       const activities = rows.filter(
         (a) => a.type === type || (type === 'health' && a.type === 'wellness'),
       );
-      return `<section class="panel today-section" aria-labelledby="today-${type}"><div class="today-section-heading"><h2 id="today-${type}">${icon(TYPES[type][1])}${title}</h2><span class="activity-count">${activities.length} ${activities.length === 1 ? 'atividade' : 'atividades'}</span></div>${activities.length ? activities.map((a) => activityRow(a)).join('') : '<p class="today-section-empty">Nenhuma atividade para este dia.</p>'}</section>`;
+      return `<section class="panel today-section" aria-labelledby="${prefix}-${type}"><div class="today-section-heading"><h2 id="${prefix}-${type}">${icon(TYPES[type][1])}${title}</h2><span class="activity-count">${activities.length} ${activities.length === 1 ? 'atividade' : 'atividades'}</span></div>${activities.length ? activities.map((a) => activityRow(a)).join('') : '<p class="today-section-empty">Nenhuma atividade para este dia.</p>'}</section>`;
     })
     .join('');
+}
+function todayPage() {
+  const rows = forDay(state, selectedDate);
+  const groups = dayActivitySections(rows, 'today');
   return `${pageHead(`${esc(user.name.split(' ')[0])}, vamos dar o próximo passo?`, 'Seu dia merece espaço para o que importa.', 'add-activity', 'Atividade')}<div class="row between wrap" style="margin-bottom:20px"><label class="row"><span class="muted small">Seu dia</span><input type="date" id="today-date" value="${selectedDate}" style="width:170px"></label><span class="activity-count">${rows.filter((a) => a.done).length} de ${rows.length} concluídas</span></div><div class="section-title"><h2>${dateLabel(selectedDate)}</h2></div>${groups}`;
 }
 function calendarPage() {
@@ -264,7 +267,7 @@ function calendarPage() {
     .map((t) => `<span><i class="dot" style="background:${t[2]}"></i>${t[0]}</span>`)
     .join(
       '',
-    )}</div></section><section class="panel calendar-detail"><div class="section-title"><h2>${dateLabel(selectedDate)}</h2><span class="small muted">${rows.length} atividades</span></div>${rows.length ? rows.map((a) => activityRow(a)).join('') : empty('Um dia com espaço livre', 'O que você gostaria de cultivar nesta data?', 'add-activity', 'Adicionar atividade', 'calendar')}</section>`;
+    )}</div></section><div class="calendar-detail"><div class="section-title"><h2>${dateLabel(selectedDate)}</h2><span class="small muted">${rows.length} ${rows.length === 1 ? 'atividade' : 'atividades'}</span></div>${rows.length ? dayActivitySections(rows, 'calendar') : `<section class="panel">${empty('Um dia com espaço livre', 'O que você gostaria de cultivar nesta data?', 'add-activity', 'Adicionar atividade', 'calendar')}</section>`}</div>`;
 }
 function goalsPage() {
   return `${pageHead('Metas que florescem', 'Grandes conquistas começam com pequenos passos.', 'add-goal', 'Nova meta')}<div class="row between" style="margin-bottom:22px"><span class="small muted">${state.goals.length} metas no seu caminho</span><button class="btn ghost" data-action="goal-categories">${icon('settings')}Categorias</button></div>${
