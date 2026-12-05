@@ -598,6 +598,66 @@ small,
   flex: 1;
   min-width: 0;
 }
+.activity-title-button {
+  display: block;
+  text-align: left;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.activity-title-button:hover {
+  text-decoration: underline;
+}
+.activity-note-link {
+  color: var(--green);
+  font-size: 13px;
+  text-decoration: underline;
+  margin-top: 5px;
+}
+.activity-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  margin: 14px 0 24px;
+}
+.wellbeing-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.wellbeing-legend button[aria-pressed='false'] {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.score-guide {
+  margin-top: 20px;
+}
+.score-guide summary {
+  cursor: pointer;
+}
+.table-scroll {
+  overflow-x: auto;
+  margin-top: 14px;
+}
+.table-scroll table {
+  border-collapse: collapse;
+  min-width: 650px;
+  width: 100%;
+  font-size: 13px;
+}
+.table-scroll th,
+.table-scroll td {
+  text-align: left;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.table-scroll caption {
+  text-align: left;
+  margin-bottom: 12px;
+}
+.legacy-scale {
+  padding: 12px 0;
+}
 .activity-title {
   font-size: 15px;
   overflow-wrap: anywhere;
@@ -861,8 +921,54 @@ label {
   outline-offset: 5px;
   border-radius: 4px;
 }
-#budget-movements-content:not([hidden]) {
+.budget-section-content:not([hidden]) {
   margin-top: 20px;
+}
+.budget-section-content[hidden] {
+  display: none;
+}
+.budget-section-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.budget-section-title .icon {
+  color: var(--green);
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+.budget-section-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px 36px;
+  margin: 0 0 20px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.budget-section-totals dt {
+  font-size: 14px;
+  color: var(--muted);
+}
+.budget-section-totals dd {
+  margin: 8px 0 0;
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+.budget-category-breakdown {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.budget-category-breakdown .hint {
+  margin-top: 8px;
+}
+.budget-subtitle,
+.budget-edit-opening {
+  margin-top: 20px;
+}
+.budget-section .budget-balance {
+  margin: 24px 0 0;
 }
 .category-line {
   padding: 14px 0;
@@ -1028,6 +1134,9 @@ label {
   display: grid;
   grid-template-columns: 1.3fr 1fr;
   gap: 22px;
+}
+.wellness-grid > .panel {
+  min-width: 0;
 }
 .mood-options {
   display: flex;

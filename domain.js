@@ -180,6 +180,79 @@ export function budgetCategoryDetails(data, month, categoryId) {
   return { category, rows, total: category.amount, paid, unpaid: category.amount - paid };
 }
 
+export const WELLBEING_SCALES = [
+  {
+    key: 'mood',
+    title: 'Humor',
+    question: 'Como você está se sentindo?',
+    color: '#a3482c',
+    labels: ['Triste', 'Ansioso(a)', 'Agitado(a)', 'Tranquilo(a)', 'Alegre'],
+  },
+  {
+    key: 'energy',
+    title: 'Nível de energia',
+    question: 'Nível de energia',
+    color: '#87601d',
+    labels: ['Muito baixa', 'Muito ativa', 'Baixa', 'Ativa', 'Equilibrada'],
+  },
+  {
+    key: 'sleepQuality',
+    title: 'Qualidade do sono',
+    question: 'Qualidade do sono',
+    color: '#476345',
+    labels: ['Insônia', 'Acordei cansado(a)', 'Muitos despertares', 'Regular', 'Reparador'],
+  },
+  {
+    key: 'speed',
+    title: 'Velocidade dos pensamentos',
+    question: 'Velocidade dos pensamentos',
+    color: '#536b98',
+    labels: [
+      'Muito acelerada',
+      'Muito lenta',
+      'Um pouco mais lenta',
+      'Um pouco mais acelerada',
+      'Normal',
+    ],
+  },
+  {
+    key: 'content',
+    title: 'Conteúdo dos pensamentos',
+    question: 'Conteúdo dos pensamentos',
+    color: '#86507b',
+    labels: ['Catastróficos', 'Negativos', 'Um pouco negativos', 'Um pouco positivos', 'Positivos'],
+  },
+];
+export function wellbeingScore(log, key) {
+  if (log.scaleVersion !== 2) return null;
+  const scale = WELLBEING_SCALES.find((s) => s.key === key);
+  if (!scale) return null;
+  const value = ['mood', 'sleepQuality'].includes(key)
+    ? log[key]
+    : scale.labels.indexOf(log[key]) + 1;
+  return Number.isInteger(value) && value >= 1 && value <= 5 ? value : null;
+}
+export function wellbeingLabel(log, key) {
+  if (log.scaleVersion === 2) {
+    const score = wellbeingScore(log, key);
+    return score ? WELLBEING_SCALES.find((s) => s.key === key).labels[score - 1] : 'Não informado';
+  }
+  const oldLabels = {
+    mood: ['Triste', 'Ansioso(a)', 'Tranquilo(a)', 'Alegre', 'Muito alegre'],
+    sleepQuality: ['Péssimo', 'Ruim', 'Regular', 'Reparador', 'Excelente'],
+  };
+  return oldLabels[key]
+    ? oldLabels[key][log[key] - 1] || 'Não informado'
+    : log[key] || 'Não informado';
+}
+export function activityGroup(activity) {
+  return activity.goalId ? 'goal' : activity.type === 'wellness' ? 'health' : activity.type;
+}
+export function activityDisplayTitle(activity, goals) {
+  if (!activity.goalId) return activity.title;
+  const goal = goals.find((g) => g.id === activity.goalId);
+  return `${goal?.title || 'Meta'} · etapa ${activity.title}`;
+}
 export function goalProgress(data, id) {
   const steps = data.activities
     .filter((a) => a.goalId === id)
