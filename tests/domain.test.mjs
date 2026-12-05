@@ -4,8 +4,13 @@ import {
   initialData,
   occurrences,
   budget,
+  budgetCategoryDetails,
   goalProgress,
   validRepeatUntil,
+  wellbeingScore,
+  wellbeingLabel,
+  activityGroup,
+  activityDisplayTitle,
 } from '../public/domain.js';
 const activity = (extra) => ({
   id: 'a',
@@ -16,6 +21,132 @@ const activity = (extra) => ({
   completed: {},
   postponed: {},
   ...extra,
+});
+
+test('cinco escalas seguem a pontuação solicitada sem reclassificar registros antigos', () => {
+  const labels = {
+    mood: ['Triste', 'Ansioso(a)', 'Agitado(a)', 'Tranquilo(a)', 'Alegre'],
+    energy: ['Muito baixa', 'Muito ativa', 'Baixa', 'Ativa', 'Equilibrada'],
+    sleepQuality: ['Insônia', 'Acordei cansado(a)', 'Muitos despertares', 'Regular', 'Reparador'],
+    speed: [
+      'Muito acelerada',
+      'Muito lenta',
+      'Um pouco mais lenta',
+      'Um pouco mais acelerada',
+      'Normal',
+    ],
+    content: [
+      'Catastróficos',
+      'Negativos',
+      'Um pouco negativos',
+      'Um pouco positivos',
+      'Positivos',
+    ],
+  };
+  for (const [key, choices] of Object.entries(labels))
+    choices.forEach((label, i) => {
+      const log = {
+        scaleVersion: 2,
+        [key]: ['mood', 'sleepQuality'].includes(key) ? i + 1 : label,
+      };
+      assert.equal(wellbeingScore(log, key), i + 1);
+      assert.equal(wellbeingLabel(log, key), label);
+    });
+  const old = { mood: 3, sleepQuality: 3, energy: 'normal' };
+  assert.equal(wellbeingLabel(old, 'mood'), 'Tranquilo(a)');
+  assert.equal(wellbeingLabel(old, 'sleepQuality'), 'Regular');
+  assert.equal(wellbeingScore(old, 'mood'), null);
+  assert.equal(wellbeingScore({ scaleVersion: 2, mood: 6 }, 'mood'), null);
+  assert.equal(wellbeingScore({ scaleVersion: 2, energy: '' }, 'energy'), null);
+});
+
+test('etapas usam grupo Metas e nome atualizado da meta sem perder pagamentos da reserva', () => {
+  const d = initialData();
+  d.goals = [{ id: 'g', title: 'Minha reserva' }];
+  for (const type of ['task', 'study', 'payment']) {
+    const a = activity({ goalId: 'g', type, title: 'Primeiro depósito' });
+    assert.equal(activityGroup(a), 'goal');
+    assert.equal(activityDisplayTitle(a, d.goals), 'Minha reserva · etapa Primeiro depósito');
+  }
+  const a = activity({
+    goalId: 'g',
+    type: 'payment',
+    category: 'b9',
+    amount: 10000,
+    completed: { '2026-01-31': true },
+  });
+  d.activities = [a];
+  d.goals[0].title = 'Viagem';
+  assert.equal(activityDisplayTitle(a, d.goals), 'Viagem · etapa Teste');
+  assert.equal(budget(d, '2026-01').expense, 10000);
+  assert.equal(budget(d, '2026-01').reserve, 10000);
+  assert.equal(activityGroup(activity({})), 'task');
+  assert.equal(activityDisplayTitle(activity({}), d.goals), 'Teste');
+});
+
+test('detalhe por categoria inclui pagos e abertos no mês com recorrências e adiamentos', () => {
+  const data = initialData();
+  const payment = (extra) => activity({ type: 'payment', category: 'b0', ...extra });
+  data.activities = [
+    payment({ id: 'condominio', date: '2026-11-10', amount: 100000 }),
+    payment({
+      id: 'internet',
+      date: '2026-11-05',
+      amount: 20000,
+      repeat: 'monthly',
+      repeatUntil: '2026-12-05',
+      completed: { '2026-11-05': true },
+    }),
+    payment({
+      id: 'proximo-mes',
+      date: '2026-11-30',
+      amount: 30000,
+      postponed: { '2026-11-30': '2026-12-02' },
+    }),
+    payment({
+      id: 'adiado',
+      date: '2026-10-31',
+      amount: 5000,
+      postponed: { '2026-10-31': '2026-11-02' },
+    }),
+    payment({ id: 'alimentacao', date: '2026-11-10', amount: 77000, category: 'b1' }),
+    activity({
+      id: 'recebimento',
+      type: 'income',
+      category: 'b0',
+      date: '2026-11-10',
+      amount: 500000,
+    }),
+  ];
+  const november = budgetCategoryDetails(data, '2026-11', 'b0');
+  assert.deepEqual(
+    november.rows.map((row) => row.id),
+    ['adiado', 'internet', 'condominio'],
+  );
+  assert.equal(november.total, 125000);
+  assert.equal(november.paid, 20000);
+  assert.equal(november.unpaid, 105000);
+  const december = budgetCategoryDetails(data, '2026-12', 'b0');
+  assert.deepEqual(
+    december.rows.map((row) => row.id),
+    ['proximo-mes', 'internet'],
+  );
+  assert.equal(december.total, 50000);
+  assert.equal(december.paid, 0);
+});
+
+test('detalhe atende categorias personalizadas vazias e lançamentos sem categoria', () => {
+  const data = initialData();
+  data.categories.push({ id: 'custom', name: 'Casa de campo', kind: 'budget' });
+  assert.equal(budgetCategoryDetails(data, '2026-11', 'custom').rows.length, 0);
+  data.activities = [
+    activity({ type: 'payment', date: '2026-11-05', category: 'removed', amount: 15000 }),
+  ];
+  const detail = budgetCategoryDetails(data, '2026-11', '');
+  assert.equal(detail.category.name, 'Sem categoria');
+  assert.equal(detail.rows.length, 1);
+  assert.equal(detail.unpaid, 15000);
+  assert.equal(budgetCategoryDetails(data, '2026-11', 'unknown'), null);
 });
 test('repetição mensal preserva fim de mês e funciona em fevereiro', () => {
   const a = activity({ repeat: 'monthly' });
