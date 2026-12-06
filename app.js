@@ -348,12 +348,18 @@ function budgetPage() {
           ['Previstos no mês', expenseTotal],
           ['Pagos', expensePaid],
           ['Em aberto', expenseTotal - expensePaid],
-        ])}${list(expenses, 'Nenhum gasto previsto para este mês.')}<div class="budget-category-breakdown"><h3>Para onde vai</h3><p class="hint">Selecione uma categoria para ver os lançamentos do mês. Os valores destinados à reserva estão na seção Reserva financeira.</p>${
+        ])}${list(expenses, 'Nenhum gasto previsto para este mês.')}`,
+      )}
+      ${budgetSection(
+        'categories',
+        'Para onde vai',
+        'wallet',
+        `<p class="hint">Selecione uma categoria para ver os lançamentos do mês. Os valores destinados à reserva estão na seção Reserva financeira.</p>${
           categories(
             b.categories.filter((c) => !c.savings),
             expenseTotal,
           ) || '<p class="empty small">Crie suas categorias para organizar os pagamentos.</p>'
-        }</div>`,
+        }`,
       )}
       ${budgetSection(
         'reserve',
