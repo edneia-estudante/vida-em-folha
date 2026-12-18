@@ -6,6 +6,10 @@ import {
   budget,
   budgetCategoryDetails,
   goalProgress,
+  goalWeek,
+  createGoalTasks,
+  saveGoalSteps,
+  forDay,
   validRepeatUntil,
   wellbeingScore,
   wellbeingLabel,
@@ -200,6 +204,132 @@ test('reserva considera somente pagamentos guardados confirmados', () => {
   assert.equal(b.paid, 15000);
   d.activities[0].completed['2026-01-31'] = false;
   assert.equal(budget(d, '2026-01').reserve, 0);
+});
+test('metas sem data ficam fora da agenda até a seleção no planejamento', () => {
+  const d = initialData();
+  d.goals = [
+    { id: 'a', title: 'Desenhar', category: 'g0' },
+    { id: 'b', title: 'Estudar', category: 'g1' },
+    { id: 'c', title: 'Viajar', category: 'g3' },
+  ];
+  const date = '2026-12-28';
+  assert.deepEqual(forDay(d, date), []);
+  assert.equal(goalProgress(d, 'a').total, 0);
+  createGoalTasks(d, [
+    { goalId: 'a', title: 'Desenhar', date, time: '10:00' },
+    { goalId: 'b', title: 'Ler', date: '2027-01-03' },
+  ]);
+  const week = goalWeek(d, '2027-01-03');
+  assert.equal(week.start, date);
+  assert.equal(week.days[6], '2027-01-03');
+  assert.deepEqual(
+    week.tasks.map((a) => a.title),
+    ['Desenhar', 'Ler'],
+  );
+  assert.equal(forDay(d, date)[0].time, '10:00');
+  assert.equal(activityDisplayTitle(week.tasks[0], d.goals), 'Desenhar');
+  assert.deepEqual(goalWeek(d, '2027-01-04').tasks, []);
+  assert.equal(d.goals.length, 3);
+  assert.equal(goalProgress(d, 'c').total, 0);
+  assert.equal(budget(d, '2026-12').expense, 0);
+});
+
+test('quadro acompanha adiamento entre semanas e conclusão da mesma tarefa na agenda', () => {
+  const d = initialData();
+  d.activities = [
+    activity({ goalId: 'g', inProgress: true, postponed: { '2026-01-31': '2026-02-02' } }),
+  ];
+  assert.equal(goalWeek(d, '2026-02-01').tasks.length, 0);
+  const [task] = goalWeek(d, '2026-02-02').tasks;
+  assert.equal(task.day, '2026-02-02');
+  assert.equal(task.inProgress, true);
+  d.activities[0].completed = { [task.origin]: true };
+  assert.equal(goalWeek(d, '2026-02-02').tasks[0].done, true);
+  assert.equal(goalProgress(d, 'g').done, 1);
+});
+
+test('planejamento valida o lote inteiro antes de agendar e preserva a reserva', () => {
+  const d = initialData();
+  d.goals = [{ id: 'g', title: 'Reserva', category: 'g3' }];
+  const entry = { goalId: 'g', title: 'Guardar', date: '2026-12-28', amount: 5000 };
+  assert.throws(() => createGoalTasks(d, []), /Selecione/);
+  assert.throws(() => createGoalTasks(d, [entry, { ...entry, amount: 0 }]), /valor/);
+  assert.throws(() => createGoalTasks(d, [{ ...entry, date: '' }]), /data/);
+  assert.equal(d.activities.length, 0);
+  createGoalTasks(d, [entry]);
+  assert.equal(budget(d, '2026-12').expense, 5000);
+  assert.equal(budget(d, '2026-12').reserve, 0);
+  d.activities[0].completed[entry.date] = true;
+  assert.equal(budget(d, '2026-12').reserve, 5000);
+});
+
+test('etapas sem data podem ser agendadas em lote sem duplicar o progresso', () => {
+  const d = initialData();
+  const goal = { id: 'g', title: 'Oficina', category: 'g0' };
+  d.goals.push(goal);
+  saveGoalSteps(d, goal, [{ title: 'Planejar' }, { title: 'Escrever' }, { title: 'Revisar' }]);
+  const monday = '2026-12-14';
+  assert.equal(goalProgress(d, goal.id).total, 3);
+  assert.deepEqual(goalWeek(d, monday).tasks, []);
+  assert.equal(d.activities.length, 0);
+  const [first, second, third] = goal.unscheduled;
+  const entries = [first, second].map((step, i) => ({
+    goalId: goal.id,
+    stepId: step.id,
+    title: step.title,
+    date: i ? '2026-12-16' : monday,
+  }));
+  assert.throws(() => createGoalTasks(d, [entries[0], entries[0]]), /indisponível/);
+  assert.equal(goal.unscheduled.length, 3);
+  createGoalTasks(d, entries);
+  assert.deepEqual(goal.unscheduled, [third]);
+  assert.deepEqual(
+    goalWeek(d, monday).tasks.map((a) => a.id),
+    [first.id, second.id],
+  );
+  assert.throws(() => createGoalTasks(d, entries), /indisponível/);
+  d.activities[0].completed[monday] = true;
+  const progress = goalProgress(d, goal.id);
+  assert.equal(progress.total, 3);
+  assert.equal(progress.done, 1);
+  assert.equal(progress.unscheduled.length, 1);
+});
+test('editar etapas sem data preserva tarefas existentes e aceita datas opcionais', () => {
+  const d = initialData();
+  const goal = { id: 'g', title: 'Curso', category: 'g1' };
+  d.goals.push(goal);
+  const date = '2026-12-15';
+  saveGoalSteps(d, goal, [{ title: 'Aula', date }, { title: 'Anotar' }, { title: 'Teste' }]);
+  const first = structuredClone(d.activities[0]);
+  const [a, b] = goal.unscheduled;
+  saveGoalSteps(d, goal, [
+    { stepId: a.id, title: 'Anotar dúvidas', date },
+    { stepId: b.id, title: 'Prova' },
+  ]);
+  assert.deepEqual(d.activities[0], first);
+  assert.equal(d.activities[1].id, a.id);
+  assert.equal(goal.unscheduled[0].title, 'Prova');
+  assert.equal(goal.unscheduled[0].id, b.id);
+  saveGoalSteps(d, goal, []);
+  assert.equal(goalProgress(d, goal.id).total, 2);
+});
+test('etapa de economia só entra no orçamento ao receber data e valor', () => {
+  const d = initialData();
+  const goal = { id: 'g', title: 'Viagem', category: 'g3' };
+  d.goals.push(goal);
+  saveGoalSteps(d, goal, [{ title: 'Passagens' }, { title: 'Hotel', amount: 40000 }]);
+  assert.equal(budget(d, '2026-12').expense, 0);
+  const entry = {
+    goalId: 'g',
+    stepId: goal.unscheduled[0].id,
+    title: 'Passagens',
+    date: '2026-12-14',
+  };
+  assert.throws(() => createGoalTasks(d, [entry]), /valor/);
+  assert.equal(goal.unscheduled.length, 2);
+  createGoalTasks(d, [{ ...entry, amount: 15000 }]);
+  assert.equal(budget(d, '2026-12').expense, 15000);
+  assert.equal(goal.unscheduled[0].amount, 40000);
 });
 test('desempenho de meta distingue conclusão e adiamento', () => {
   const d = initialData();
