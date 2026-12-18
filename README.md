@@ -67,7 +67,7 @@ O workflow do GitHub executa as verificações em pushes e pull requests. Ele n�
 - Início com capa, saudação, pendências, humor e atalhos.
 - Hoje e Agenda com pesquisa, edição, exclusão, conclusão e adiamento de atividades.
 - Repetição diária, semanal ou mensal, com data final opcional e inclusiva.
-- Metas com categorias editáveis, etapas em ordem cronológica e acompanhamento do progresso. Etapas adiadas usam a nova data; metas de economia geram pagamentos.
+- Metas com etapas sem data. Use **Adicionar etapa** para listar o que falta fazer. Em **Planejar semana**, selecione uma ou mais etapas da mesma meta e escolha o dia de cada tarefa, de segunda a domingo. Só as etapas agendadas entram na Agenda e no **Quadro da semana**. As metas de economia geram pagamentos ao agendar.
 - Orçamento com saldo anterior automático ou informado, saldos atual e previsto, receitas, pagamentos e reserva financeira. Categorias personalizadas aparecem em “Para onde vai”, inclusive sem gastos.
 - Saúde e bem-estar reunidos: consultas, remédios, anotações e diário de humor, sono, energia, atividade física e observações.
 - Foto de perfil, interface responsiva e botão de instalação na tela de cadastro.
