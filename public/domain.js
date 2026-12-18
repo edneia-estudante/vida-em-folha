@@ -251,9 +251,82 @@ export function activityGroup(activity) {
 export function activityDisplayTitle(activity, goals) {
   if (!activity.goalId) return activity.title;
   const goal = goals.find((g) => g.id === activity.goalId);
+  if (goal?.title === activity.title) return activity.title;
   return `${goal?.title || 'Meta'} · etapa ${activity.title}`;
 }
+export function mondayOf(date) {
+  return addDays(date, -((dateObj(date).getDay() + 6) % 7));
+}
+
+export function goalWeek(data, date) {
+  const start = mondayOf(date);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  const activities = data.activities.filter((a) => a.goalId);
+  const tasks = between({ activities }, start, days[6]);
+  return { start, days, tasks };
+}
+
+// Only dated steps become activities. Keeping the others on the goal also keeps
+// them outside the calendar, reminders and budget.
+export function saveGoalSteps(data, goal, entries) {
+  const pending = [];
+  const scheduled = [];
+  for (const entry of entries) {
+    const title = entry.title.trim();
+    if (!title || title.length > 200) throw new Error('Informe o nome de cada etapa.');
+    if (entry.date) {
+      scheduled.push({ ...entry, goalId: goal.id });
+    } else {
+      pending.push({ id: entry.stepId || uid(), title, amount: entry.amount || 0 });
+    }
+  }
+  if (scheduled.length) createGoalTasks(data, scheduled);
+  goal.unscheduled = pending;
+}
+
+export function createGoalTasks(data, entries) {
+  if (!entries.length) throw new Error('Selecione pelo menos uma meta ou etapa.');
+  let reserve = data.categories.find((c) => c.kind === 'budget' && c.savings);
+  const selected = new Set();
+  const tasks = entries.map(({ goalId, stepId, title, date, time = '', amount }) => {
+    const goal = data.goals.find((g) => g.id === goalId);
+    if (!goal) throw new Error('Meta não encontrada. Abra o planejamento novamente.');
+    if (stepId) {
+      const step = goal.unscheduled?.find((s) => s.id === stepId);
+      if (!step || selected.has(step))
+        throw new Error('Etapa indisponível. Atualize o planejamento.');
+      selected.add(step);
+    }
+    if (!title.trim() || !isISODate(date)) throw new Error('Informe a tarefa e a data.');
+    const savings = !!data.categories.find((c) => c.id === goal.category)?.savings;
+    if (savings) {
+      if (!Number.isSafeInteger(amount) || amount <= 0)
+        throw new Error('Informe o valor a guardar em cada tarefa.');
+      reserve ||= { id: uid(), name: 'Dinheiro guardado', kind: 'budget', savings: true };
+    }
+    return {
+      id: stepId || uid(),
+      goalId,
+      title: title.trim(),
+      date,
+      time,
+      type: savings ? 'payment' : goal.category === 'g1' ? 'study' : 'task',
+      category: savings ? reserve.id : '',
+      amount: savings ? amount : 0,
+      savings,
+      repeat: 'none',
+      completed: {},
+      postponed: {},
+    };
+  });
+  for (const goal of data.goals) {
+    if (goal.unscheduled) goal.unscheduled = goal.unscheduled.filter((s) => !selected.has(s));
+  }
+  if (reserve && !data.categories.includes(reserve)) data.categories.push(reserve);
+  data.activities.push(...tasks);
+}
 export function goalProgress(data, id) {
+  const unscheduled = data.goals.find((g) => g.id === id)?.unscheduled || [];
   const steps = data.activities
     .filter((a) => a.goalId === id)
     .sort(
@@ -263,7 +336,8 @@ export function goalProgress(data, id) {
     );
   return {
     steps,
-    total: steps.length,
+    unscheduled,
+    total: steps.length + unscheduled.length,
     done: steps.filter((a) => Object.values(a.completed || {}).some(Boolean)).length,
     postponed: steps.filter((a) => Object.keys(a.postponed || {}).length).length,
   };
