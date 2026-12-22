@@ -92,7 +92,7 @@ const navs = [
   ['home', 'Início', 'home'],
   ['today', 'Hoje', 'sun'],
   ['calendar', 'Agenda', 'calendar'],
-  ['goals', 'Metas', 'target'],
+  ['goals', 'Projetos', 'target'],
   ['budget', 'Orçamento', 'wallet'],
   ['health', 'Saúde', 'heart'],
 ];
@@ -224,7 +224,7 @@ function homePage() {
   return `<section class="hero" aria-label="Uma pausa para cuidar da sua vida"><img src="./cover-autumn.png" alt="Café fumegante, livros e uma planta junto à janela, com folhas em tons de laranja e vermelho"><div class="hero-text"><div class="eyebrow">ORGANIZE. CUIDE. FLORESÇA.</div><h1>Sua vida, com<br> mais leveza.</h1><p>Um espaço para cultivar o que<br>realmente importa.</p></div></section><section class="greeting"><div><div class="date-label">${dateLabel(today)}</div><h2>Olá, ${esc(user.name.split(' ')[0])}!</h2></div><button class="add-btn" data-action="add-activity" aria-label="Inserir atividade">${icon('plus')}</button></section><section class="stats"><button class="stat-card" data-action="pending"><span class="tile-icon">${icon('clock')}</span><div><div class="value">${pending} ${pending === 1 ? 'pendência' : 'pendências'}</div><p>${pending ? 'Um passo de cada vez.' : 'Tudo em dia por aqui.'}</p></div><span class="chev">${icon('chevron')}</span></button><button class="stat-card" data-action="daily-log"><span class="tile-icon green">${icon('smile')}</span><div><div class="value">${log ? esc(wellbeingLabel(log, 'mood')) : 'Como você está?'}</div><p>${log ? 'Seu registro de hoje.' : 'Reserve um momento para você.'}</p></div><span class="chev">${icon('chevron')}</span></button></section><div class="section-title"><h2>Organize seu dia</h2><p>Tudo o que importa, no seu ritmo.</p></div><section class="modules">${[
     ['today', 'Hoje', 'Compromissos e rotinas', 'sun', '#fbe6cc', '#bd742d'],
     ['calendar', 'Agenda', 'Seu mês, com clareza', 'calendar', '#f2e9d5', '#8b8045'],
-    ['goals', 'Metas', 'Um passo de cada vez', 'target', '#f4ded4', '#ad4e36'],
+    ['goals', 'Projetos', 'Um passo de cada vez', 'target', '#f4ded4', '#ad4e36'],
     ['budget', 'Orçamento', 'Equilíbrio para suas finanças', 'wallet', '#fae8d6', '#bd783d'],
     [
       'health',
@@ -294,7 +294,7 @@ function calendarPage() {
 }
 function goalsPage() {
   const header = pageHead(
-    'Metas',
+    'Projetos',
     'Guarde suas ideias sem data e escolha o que fazer a cada semana.',
     'add-goal',
     'Nova meta',
