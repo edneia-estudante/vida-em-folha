@@ -252,7 +252,7 @@ export function activityDisplayTitle(activity, goals) {
   if (!activity.goalId) return activity.title;
   const goal = goals.find((g) => g.id === activity.goalId);
   if (goal?.title === activity.title) return activity.title;
-  return `${goal?.title || 'Meta'} · etapa ${activity.title}`;
+  return `${goal?.title || 'Projeto'} · etapa ${activity.title}`;
 }
 export function mondayOf(date) {
   return addDays(date, -((dateObj(date).getDay() + 6) % 7));
@@ -285,12 +285,12 @@ export function saveGoalSteps(data, goal, entries) {
 }
 
 export function createGoalTasks(data, entries) {
-  if (!entries.length) throw new Error('Selecione pelo menos uma meta ou etapa.');
+  if (!entries.length) throw new Error('Selecione pelo menos um projeto ou uma etapa.');
   let reserve = data.categories.find((c) => c.kind === 'budget' && c.savings);
   const selected = new Set();
   const tasks = entries.map(({ goalId, stepId, title, date, time = '', amount }) => {
     const goal = data.goals.find((g) => g.id === goalId);
-    if (!goal) throw new Error('Meta não encontrada. Abra o planejamento novamente.');
+    if (!goal) throw new Error('Projeto não encontrado. Abra o planejamento novamente.');
     if (stepId) {
       const step = goal.unscheduled?.find((s) => s.id === stepId);
       if (!step || selected.has(step))

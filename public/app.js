@@ -99,7 +99,7 @@ const navs = [
 const moods = WELLBEING_SCALES.find((s) => s.key === 'mood').labels,
   faces = ['😔', '😟', '😵', '😌', '🙂'];
 const hiddenChartSeries = new Set();
-const goalType = ['Meta', 'target', '#99633e'];
+const goalType = ['Projetos', 'target', '#99633e'];
 let state = null,
   user = null,
   version = 0,
@@ -250,7 +250,7 @@ function dayActivitySections(rows, prefix) {
   const sections = [
     ['appointment', 'Compromissos'],
     ['task', 'Tarefas'],
-    ['goal', 'Metas'],
+    ['goal', goalType[0]],
     ['shopping', 'Lista de compras'],
     ['payment', 'Pagamentos'],
     ['study', 'Estudos'],
@@ -297,14 +297,14 @@ function goalsPage() {
     'Projetos',
     'Guarde suas ideias sem data e escolha o que fazer a cada semana.',
     'add-goal',
-    'Nova meta',
+    'Novo projeto',
   );
   const categories = btn('Categorias', 'goal-categories', 'settings', 'ghost');
   if (!state.goals.length)
     return (
       header +
       categories +
-      `<section class="panel">${empty('O que você quer ver crescer?', 'Comece com o nome de uma meta. Quando quiser, transforme-a em tarefas com data.', 'add-goal', 'Criar minha primeira meta', 'target')}</section>`
+      `<section class="panel">${empty('O que você quer ver crescer?', 'Comece com o nome de um projeto. Quando quiser, transforme-o em tarefas com data.', 'add-goal', 'Criar meu primeiro projeto', 'target')}</section>`
     );
   const week = goalWeek(state, goalWeekStart || localDate());
   if (!week.days.includes(goalDay)) goalDay = '';
@@ -337,7 +337,7 @@ function goalsPage() {
     </section>
     <div class="row wrap between goals-nav">
       <div class="goal-views">
-        <button data-action="goal-view" data-view="list" aria-pressed="${goalView === 'list'}">Todas as metas <span>${state.goals.length}</span></button>
+        <button data-action="goal-view" data-view="list" aria-pressed="${goalView === 'list'}">Todos os projetos <span>${state.goals.length}</span></button>
         <button data-action="goal-view" data-view="board" aria-pressed="${goalView === 'board'}">Quadro da semana <span>${done}/${week.tasks.length}</span></button>
       </div>
       ${goalView === 'list' ? categories : goalDay ? btn('Ver semana inteira', 'clear-goal-day', 'calendar', 'ghost') : ''}
@@ -347,7 +347,7 @@ function goalsPage() {
 function goalsList(week) {
   const goals = state.goals.map((g) => ({ g, progress: goalProgress(state, g.id) }));
   const visible = goals.filter(({ progress }) => !unplannedOnly || !progress.steps.length);
-  return `<label class="row goal-filter"><input type="checkbox" id="unplanned-only" ${unplannedOnly ? 'checked' : ''}>Somente metas sem tarefas</label>
+  return `<label class="row goal-filter"><input type="checkbox" id="unplanned-only" ${unplannedOnly ? 'checked' : ''}>Somente projetos sem tarefas</label>
   <section class="panel goals-list">${
     visible
       .map(({ g, progress: p }) => {
@@ -371,8 +371,8 @@ function goalsList(week) {
         }</div>
         <div class="goal-actions">
           <button class="btn secondary" data-action="plan-week" data-id="${esc(g.id)}">${icon('plus')}Criar tarefa</button>
-          <button class="icon-btn" data-action="edit-goal" data-id="${esc(g.id)}" aria-label="Editar meta ${esc(g.title)}">${icon('edit')}</button>
-          <button class="icon-btn" data-action="delete-goal" data-id="${esc(g.id)}" aria-label="Excluir meta ${esc(g.title)}">${icon('trash')}</button>
+          <button class="icon-btn" data-action="edit-goal" data-id="${esc(g.id)}" aria-label="Editar projeto ${esc(g.title)}">${icon('edit')}</button>
+          <button class="icon-btn" data-action="delete-goal" data-id="${esc(g.id)}" aria-label="Excluir projeto ${esc(g.title)}">${icon('trash')}</button>
         </div>
       </div>
       <div class="pending-steps">
@@ -405,7 +405,7 @@ function goalsList(week) {
       }
     </article>`;
       })
-      .join('') || '<p class="muted">Todas as metas já têm tarefas.</p>'
+      .join('') || '<p class="muted">Todos os projetos já têm tarefas.</p>'
   }</section>`;
 }
 function goalBoard(week) {
@@ -470,7 +470,7 @@ function planWeek(id, stepId) {
   }
   openModal(
     stepId ? 'Agendar etapa' : id ? 'Criar tarefa' : 'Planejar semana',
-    `<p class="modal-description">${shortDate(start)} a ${shortDate(days[6])} · ${id ? 'Escolha o dia e ajuste o nome da tarefa.' : 'Marque as etapas ou metas que quer realizar. Escolha um dia para cada uma.'}</p>
+    `<p class="modal-description">${shortDate(start)} a ${shortDate(days[6])} · ${id ? 'Escolha o dia e ajuste o nome da tarefa.' : 'Marque os projetos ou as etapas que quer realizar. Escolha um dia para cada item.'}</p>
     <form id="plan-week-form">
     ${goals
       .map((g) => {
@@ -758,8 +758,8 @@ function updateMoneyFields() {
 function goalForm(id = '') {
   const g = state.goals.find((g) => g.id === id);
   openModal(
-    g ? 'Editar meta' : 'Plante uma nova meta',
-    `<p class="modal-description">A meta fica na sua lista sem data. Só as tarefas agendadas aparecem em Hoje e na Agenda.</p><form id="goal-form" data-id="${id}"><div class="form-grid"><label class="full">Qual é a sua meta?<input name="title" value="${esc(g?.title || '')}" maxlength="200" placeholder="Ex.: Concluir minha especialização" required></label><label>Categoria<select name="category" id="goal-category">${state.categories
+    g ? 'Editar projeto' : 'Novo projeto',
+    `<p class="modal-description">O projeto fica na sua lista sem data. Só as tarefas agendadas aparecem em Hoje e na Agenda.</p><form id="goal-form" data-id="${id}"><div class="form-grid"><label class="full">Qual é o seu projeto?<input name="title" value="${esc(g?.title || '')}" maxlength="200" placeholder="Ex.: Concluir minha especialização" required></label><label>Categoria<select name="category" id="goal-category">${state.categories
       .filter((c) => c.kind === 'goal')
       .map((c) => option(c.id, c.name, g?.category || 'g0'))
       .join(
@@ -767,7 +767,7 @@ function goalForm(id = '') {
       )}</select></label><label>Prazo<select name="horizon">${option('', 'Sem prazo', g?.horizon || '')}${option('medium', 'Médio prazo', g?.horizon)}${option('long', 'Longo prazo', g?.horizon)}</select></label><label class="full">Por que isso é importante para você?<textarea name="description" maxlength="2000">${esc(g?.description || '')}</textarea></label></div>
       <h3 class="steps-heading">${g ? 'Etapas sem data' : 'Etapas (opcional)'}</h3>
       ${stepEditor(g)}
-      ${formEnd(g ? 'Salvar meta' : 'Criar meta')}</form>`,
+      ${formEnd(g ? 'Salvar projeto' : 'Criar projeto')}</form>`,
   );
   updateGoalMoney();
 }
@@ -781,7 +781,7 @@ function stepEditor(goal) {
 function editSteps(id, add) {
   const goal = state.goals.find((g) => g.id === id);
   openModal(
-    'Etapas da meta',
+    'Etapas do projeto',
     `
     <h3>${esc(goal.title)}</h3>
     <form id="steps-form" data-id="${esc(id)}">
@@ -843,7 +843,7 @@ function noteForm(id = '') {
 function categories(kind) {
   openModal(
     'Suas categorias',
-    `<p class="modal-description">Organize ${kind === 'goal' ? 'suas metas' : 'seus pagamentos'} de um jeito que faça sentido para você.</p><div>${state.categories
+    `<p class="modal-description">Organize ${kind === 'goal' ? 'seus projetos' : 'seus pagamentos'} de um jeito que faça sentido para você.</p><div>${state.categories
       .filter((c) => c.kind === kind)
       .map(
         (c) =>
@@ -1206,13 +1206,13 @@ document.addEventListener('click', async (e) => {
         break;
       case 'delete-goal':
         confirmAction(
-          'Excluir esta meta?',
-          'A meta e as etapas vinculadas serão removidas da agenda e do orçamento.',
+          'Excluir este projeto?',
+          'O projeto e as etapas vinculadas serão removidos da agenda e do orçamento.',
           () =>
             commit((d) => {
               d.goals = d.goals.filter((g) => g.id !== id);
               d.activities = d.activities.filter((a) => a.goalId !== id);
-            }, 'Meta excluída.'),
+            }, 'Projeto excluído.'),
         );
         break;
       case 'goal-categories':
@@ -1373,7 +1373,7 @@ document.addEventListener('submit', async (e) => {
       if (financial && (!Number.isSafeInteger(amount) || amount <= 0))
         throw new Error('Informe um valor maior que zero.');
       if (form.dataset.goal && values.repeat !== 'none')
-        throw new Error('Etapas de metas não se repetem. Crie uma etapa para cada data.');
+        throw new Error('Etapas de projetos não se repetem. Crie uma etapa para cada data.');
       const data = {
         id: existing?.id || uid(),
         ...values,
@@ -1430,7 +1430,7 @@ document.addEventListener('submit', async (e) => {
     if (form.id === 'goal-form' || form.id === 'steps-form') {
       const id = form.dataset.id || uid();
       const editingGoal = form.id === 'goal-form';
-      if (editingGoal && !values.title.trim()) throw new Error('Informe o nome da meta.');
+      if (editingGoal && !values.title.trim()) throw new Error('Informe o nome do projeto.');
       const steps = [...form.querySelectorAll('.step-entry')].map((el) => ({
         stepId: el.dataset.step,
         title: el.querySelector('[name="stepTitle"]').value,
@@ -1446,7 +1446,7 @@ document.addEventListener('submit', async (e) => {
             goal = { id };
             d.goals.push(goal);
           }
-          if (!goal) throw new Error('Meta não encontrada.');
+          if (!goal) throw new Error('Projeto não encontrado.');
           if (editingGoal)
             Object.assign(goal, {
               title: values.title.trim(),
@@ -1456,7 +1456,7 @@ document.addEventListener('submit', async (e) => {
             });
           saveGoalSteps(d, goal, steps);
         },
-        editingGoal ? 'Meta salva.' : 'Etapas salvas.',
+        editingGoal ? 'Projeto salvo.' : 'Etapas salvas.',
       );
       if (ok && !form.dataset.id) {
         goalView = 'list';
