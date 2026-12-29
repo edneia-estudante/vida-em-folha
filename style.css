@@ -655,6 +655,42 @@ small,
   text-align: left;
   margin-bottom: 12px;
 }
+.table-scroll .score-table {
+  min-width: 800px;
+  line-height: 1.5;
+}
+.score-table caption {
+  color: var(--green);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.score-table thead th {
+  text-align: center;
+  background: var(--green-light);
+}
+.score-table tbody th {
+  background: var(--paper);
+}
+.score-table th[scope='row'],
+.score-table th[rowspan] {
+  position: sticky;
+  left: 0;
+  width: clamp(110px, 28vw, 165px);
+  box-shadow: 1px 0 var(--line);
+}
+.score-table td {
+  vertical-align: top;
+  border-left: 1px solid var(--line);
+}
+.score-table td div + div {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+#log-form label {
+  min-width: 0;
+}
 .legacy-scale {
   padding: 12px 0;
 }
@@ -1536,12 +1572,13 @@ label {
   min-width: 0;
 }
 .mood-options {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   margin: 22px 0;
 }
 .mood-option {
-  flex: 1;
+  overflow-wrap: anywhere;
   text-align: center;
   border: 1px solid var(--line);
   border-radius: 11px;
@@ -2228,8 +2265,11 @@ dialog::backdrop {
     width: 153px;
     font-size: 13px;
   }
+  .mood-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .mood-option {
-    font-size: 9px;
+    font-size: 12px;
   }
   .mood-option .face {
     font-size: 24px;

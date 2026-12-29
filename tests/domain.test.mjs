@@ -11,6 +11,8 @@ import {
   saveGoalSteps,
   forDay,
   validRepeatUntil,
+  WELLBEING_SCALES,
+  WELLBEING_VERSION,
   wellbeingScore,
   wellbeingLabel,
   activityGroup,
@@ -27,7 +29,66 @@ const activity = (extra) => ({
   ...extra,
 });
 
-test('cinco escalas seguem a pontuação solicitada sem reclassificar registros antigos', () => {
+test('a escala de saúde preserva cada resposta, inclusive alternativas com a mesma nota', () => {
+  const expected = {
+    mood: [
+      ['Triste', 'Nervosa'],
+      ['Agitado(a)', 'Preguiçoso(a)'],
+      ['Ansioso(a)', 'Desanimado(a)'],
+      ['Tranquilo(a)'],
+      ['Alegre'],
+    ],
+    energy: [
+      ['Muito baixa', 'Muito ativa'],
+      ['Ativa', 'Baixa'],
+      ['Um pouco baixa', 'Um pouco ativa'],
+      ['Equilibrada'],
+      ['Animada'],
+    ],
+    sleepQuality: [
+      ['Custei para dormir', 'Acordei 3h e não dormi mais'],
+      ['Acordei cansado(a)', 'Acordei mais de 3 vezes à noite'],
+      ['Dormi muito, mas me sinto cansada', 'Dormi pouco e me sinto cansada'],
+      ['Dormi pouco, mas me sinto descansada', 'Dormi muito, e me sinto descansada'],
+      ['Reparador'],
+    ],
+    speed: [
+      ['Muito acelerada', 'Muito lenta'],
+      [],
+      ['Um pouco mais lenta', 'Um pouco mais acelerada'],
+      [],
+      ['Normal'],
+    ],
+    content: [
+      ['Catastróficos'],
+      ['Negativos'],
+      ['Um pouco negativos'],
+      ['Um pouco positivos'],
+      ['Positivos'],
+    ],
+  };
+  assert.deepEqual(
+    WELLBEING_SCALES.map((s) => s.key),
+    Object.keys(expected),
+  );
+  for (const { key, choices } of WELLBEING_SCALES) {
+    assert.deepEqual(choices, expected[key]);
+    choices.forEach((group, i) => {
+      for (const label of group) {
+        const log = { scaleVersion: WELLBEING_VERSION, [key]: label };
+        assert.equal(wellbeingScore(log, key), i + 1);
+        assert.equal(wellbeingLabel(log, key), label);
+      }
+    });
+    for (const invalid of ['', 2, 4, undefined, 'Outra']) {
+      const log = { scaleVersion: WELLBEING_VERSION, [key]: invalid };
+      assert.equal(wellbeingScore(log, key), null);
+      assert.equal(wellbeingLabel(log, key), 'Não informado');
+    }
+  }
+});
+
+test('as versões anteriores preservam as respostas e a pontuação original', () => {
   const labels = {
     mood: ['Triste', 'Ansioso(a)', 'Agitado(a)', 'Tranquilo(a)', 'Alegre'],
     energy: ['Muito baixa', 'Muito ativa', 'Baixa', 'Ativa', 'Equilibrada'],

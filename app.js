@@ -20,6 +20,7 @@ import {
   saveGoalSteps,
   validRepeatUntil,
   WELLBEING_SCALES,
+  WELLBEING_VERSION,
   wellbeingScore,
   wellbeingLabel,
   activityGroup,
@@ -96,8 +97,17 @@ const navs = [
   ['budget', 'Orçamento', 'wallet'],
   ['health', 'Saúde', 'heart'],
 ];
-const moods = WELLBEING_SCALES.find((s) => s.key === 'mood').labels,
-  faces = ['😔', '😟', '😵', '😌', '🙂'];
+const moods = WELLBEING_SCALES.find((s) => s.key === 'mood').choices.flat();
+const faces = {
+  Triste: '😔',
+  Nervosa: '😣',
+  'Agitado(a)': '😵',
+  'Preguiçoso(a)': '🥱',
+  'Ansioso(a)': '😟',
+  'Desanimado(a)': '😞',
+  'Tranquilo(a)': '😌',
+  Alegre: '🙂',
+};
 const hiddenChartSeries = new Set();
 const goalType = ['Projetos', 'target', '#99633e'];
 let state = null,
@@ -620,11 +630,30 @@ function healthPage() {
         )
   }</section></div>`;
 }
+function scoreGuide() {
+  const rows = WELLBEING_SCALES.map((scale) => {
+    const cells = scale.choices
+      .map((group) => `<td>${group.map((label) => `<div>${esc(label)}</div>`).join('')}</td>`)
+      .join('');
+    return `<tr><th scope="row">${scale.question}</th>${cells}</tr>`;
+  }).join('');
+  return `<details class="panel score-guide">
+    <summary>Ver escala de pontuação</summary>
+    <div class="table-scroll"><table class="score-table">
+      <caption>Gráfico de saúde e bem-estar</caption>
+      <thead>
+        <tr><th scope="col" rowspan="2">Tópicos</th><th scope="colgroup" colspan="5">Pontuação</th></tr>
+        <tr>${[1, 2, 3, 4, 5].map((score) => `<th scope="col">${score}</th>`).join('')}</tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+  </details>`;
+}
 function chartMarkup() {
   const monthLogs = state.logs
     .filter((l) => l.date.startsWith(wellnessMonth))
     .sort((a, b) => a.date.localeCompare(b.date));
-  const logs = monthLogs.filter((l) => l.scaleVersion === 2);
+  const logs = monthLogs.filter((l) => l.scaleVersion === WELLBEING_VERSION);
   const oldCount = monthLogs.length - logs.length;
   const days = dateObj(monthBounds(wellnessMonth)[1]).getDate();
   const x = (d) => 38 + ((Number(d.slice(-2)) - 1) / (days - 1)) * 580;
@@ -655,7 +684,7 @@ function chartMarkup() {
         'Registrar meu dia',
         'heart',
       );
-  return `${chart}${oldCount ? `<p class="hint legacy-scale">${oldCount} ${oldCount === 1 ? 'registro anterior preservado' : 'registros anteriores preservados'} no diário. A escala mudou: eles não entram neste gráfico. Ao editar, confirme as cinco respostas na nova escala.</p>` : ''}<details class="score-guide"><summary>Ver escala de pontuação</summary><div class="table-scroll"><table><caption>Pontuações definidas para cada tópico</caption><thead><tr><th scope="col">Tópico</th>${[1, 2, 3, 4, 5].map((v) => `<th scope="col">${v}</th>`).join('')}</tr></thead><tbody>${WELLBEING_SCALES.map((s) => `<tr><th scope="row">${s.title}</th>${s.labels.map((label) => `<td>${label}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>${logs.length ? `<details class="score-guide"><summary>Ver registros do gráfico em tabela</summary><div class="table-scroll"><table><thead><tr><th scope="col">Data</th>${WELLBEING_SCALES.map((s) => `<th scope="col">${s.title}</th>`).join('')}</tr></thead><tbody>${logs.map((l) => `<tr><th scope="row">${shortDate(l.date)}</th>${WELLBEING_SCALES.map((s) => `<td>${wellbeingScore(l, s.key) ?? '—'} · ${esc(wellbeingLabel(l, s.key))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>` : ''}`;
+  return `${chart}${oldCount ? `<p class="hint legacy-scale">${oldCount} ${oldCount === 1 ? 'registro anterior preservado' : 'registros anteriores preservados'} no diário. O gráfico usa apenas a escala atual. Ao editar, confirme as cinco respostas na nova escala.</p>` : ''}${logs.length ? `<details class="score-guide"><summary>Ver registros do gráfico em tabela</summary><div class="table-scroll"><table><thead><tr><th scope="col">Data</th>${WELLBEING_SCALES.map((s) => `<th scope="col">${s.title}</th>`).join('')}</tr></thead><tbody>${logs.map((l) => `<tr><th scope="row">${shortDate(l.date)}</th>${WELLBEING_SCALES.map((s) => `<td>${wellbeingScore(l, s.key) ?? '—'} · ${esc(wellbeingLabel(l, s.key))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>` : ''}`;
 }
 
 function wellnessPage() {
@@ -663,7 +692,7 @@ function wellnessPage() {
     history = state.logs
       .filter((l) => l.date.startsWith(wellnessMonth))
       .sort((a, b) => b.date.localeCompare(a.date));
-  return `<div class="section-title care-section-title"><h2>Bem-estar no dia a dia</h2>${btn(log ? 'Editar meu dia' : 'Registrar meu dia', 'daily-log')}</div><div class="wellness-grid"><section class="panel"><div class="row between wrap"><h2>Saúde e bem-estar no mês</h2><input class="month-input" type="month" id="wellness-month" value="${wellnessMonth}" aria-label="Mês do gráfico"></div>${chartMarkup()}</section><section class="panel" style="margin-top:0"><div class="eyebrow">UM MOMENTO PARA VOCÊ</div><h2 style="margin-top:14px">Como você está hoje?</h2><div class="mood-options">${moods.map((m, i) => `<button class="mood-option ${log?.scaleVersion === 2 && log.mood === i + 1 ? 'active' : ''}" data-mood="${i + 1}" aria-label="${m}"><span class="face">${faces[i]}</span>${m}</button>`).join('')}</div><p class="hint">Não existe resposta certa. Todos os sentimentos têm espaço aqui.</p>${log ? `<div style="margin-top:22px" class="stack"><p class="small">${icon('moon')} ${log.sleepHours} horas de sono · ${esc(wellbeingLabel(log, 'sleepQuality'))}</p><p class="small">${icon('sun')} ${esc(log.exercise || 'Sem atividade física hoje')}</p></div>` : ''}</section></div><section class="panel" style="margin-top:22px"><h2>Seu diário</h2>${history.length ? history.map((l) => `<details class="log-history"><summary>${shortDate(l.date)} · ${esc(wellbeingLabel(l, 'mood'))} · ${l.sleepHours}h de sono</summary><div class="row between"><p>Sono ${esc(wellbeingLabel(l, 'sleepQuality').toLowerCase())} · Energia: ${esc(l.energy)}<br>Atividade física: ${esc(l.exercise || 'Não realizada')}<br>Pensamentos: ${esc(l.speed)} · ${esc(l.content)}<br>Desconfortos: ${esc(l.pain || 'Nenhum registro')}<br>${esc(l.observations || '')}</p><div class="row"><button class="icon-btn" data-action="edit-log" data-date="${l.date}" aria-label="Editar registro">${icon('edit')}</button><button class="icon-btn" data-action="delete-log" data-date="${l.date}" aria-label="Excluir registro">${icon('trash')}</button></div></div></details>`).join('') : '<p class="empty small">Seu histórico vai aparecer aqui, um dia de cada vez.</p>'}</section>`;
+  return `<div class="section-title care-section-title"><h2>Bem-estar no dia a dia</h2>${btn(log ? 'Editar meu dia' : 'Registrar meu dia', 'daily-log')}</div><div class="wellness-grid"><section class="panel"><div class="row between wrap"><h2>Gráfico de saúde e bem-estar</h2><input class="month-input" type="month" id="wellness-month" value="${wellnessMonth}" aria-label="Mês do gráfico"></div>${chartMarkup()}</section><section class="panel" style="margin-top:0"><div class="eyebrow">UM MOMENTO PARA VOCÊ</div><h2 style="margin-top:14px">Como você está hoje?</h2><div class="mood-options">${moods.map((m) => `<button class="mood-option ${log?.mood === m ? 'active' : ''}" data-mood="${m}" aria-label="${m}"><span class="face">${faces[m]}</span>${m}</button>`).join('')}</div><p class="hint">Não existe resposta certa. Todos os sentimentos têm espaço aqui.</p>${log ? `<div style="margin-top:22px" class="stack"><p class="small">${icon('moon')} ${log.sleepHours} horas de sono · ${esc(wellbeingLabel(log, 'sleepQuality'))}</p><p class="small">${icon('sun')} ${esc(log.exercise || 'Sem atividade física hoje')}</p></div>` : ''}</section></div>${scoreGuide()}<section class="panel" style="margin-top:22px"><h2>Seu diário</h2>${history.length ? history.map((l) => `<details class="log-history"><summary>${shortDate(l.date)} · ${esc(wellbeingLabel(l, 'mood'))} · ${l.sleepHours}h de sono</summary><div class="row between"><p>Sono: ${esc(wellbeingLabel(l, 'sleepQuality'))} · Energia: ${esc(l.energy)}<br>Atividade física: ${esc(l.exercise || 'Não realizada')}<br>Pensamentos: ${esc(l.speed)} · ${esc(l.content)}<br>Desconfortos: ${esc(l.pain || 'Nenhum registro')}<br>${esc(l.observations || '')}</p><div class="row"><button class="icon-btn" data-action="edit-log" data-date="${l.date}" aria-label="Editar registro">${icon('edit')}</button><button class="icon-btn" data-action="delete-log" data-date="${l.date}" aria-label="Excluir registro">${icon('trash')}</button></div></div></details>`).join('') : '<p class="empty small">Seu histórico vai aparecer aqui, um dia de cada vez.</p>'}</section>`;
 }
 function carePage() {
   return `${pageHead('Saúde e bem-estar', 'Um espaço para escutar, acompanhar e cuidar de você.')}<section class="care-section" aria-label="Bem-estar e diário">${wellnessPage()}</section><section class="care-section" aria-label="Consultas, remédios e anotações">${healthPage()}</section>`;
@@ -823,13 +852,16 @@ function updateGoalMoney() {
 function dailyLog(date = localDate(), mood) {
   const l = state.logs.find((l) => l.date === date) || {};
   const fields = WELLBEING_SCALES.map((s) => {
-    const numeric = ['mood', 'sleepQuality'].includes(s.key);
-    const current = s.key === 'mood' && mood ? mood : l.scaleVersion === 2 ? l[s.key] : '';
-    return `<label>${s.question}<select name="${s.key}" required>${option('', 'Selecione uma opção', current)}${s.labels.map((label, i) => option(numeric ? i + 1 : label, `${i + 1} — ${label}`, current)).join('')}</select></label>`;
+    const current =
+      s.key === 'mood' && mood ? mood : l.scaleVersion === WELLBEING_VERSION ? l[s.key] : '';
+    const choices = s.choices
+      .flatMap((group, i) => group.map((label) => option(label, `${i + 1} — ${label}`, current)))
+      .join('');
+    return `<label class="${s.key === 'sleepQuality' ? 'full' : 'full-mobile'}">${s.question}<select name="${s.key}" required>${option('', 'Selecione uma opção', current)}${choices}</select></label>`;
   }).join('');
   openModal(
     'Um momento para você',
-    `<p class="modal-description">Perceba seu corpo e seus sentimentos, sem julgamentos. Cada opção corresponde à pontuação de 1 a 5 da sua tabela.</p>${l.date && l.scaleVersion !== 2 ? '<p class="hint legacy-scale">Este registro usa a escala anterior. Confirme as cinco respostas antes de salvar na nova escala.</p>' : ''}<form id="log-form"><div class="form-grid"><label class="full">Data<input type="date" name="date" value="${date}" max="${localDate()}" required></label>${fields}<label>Horas de sono<select name="sleepHours">${[5, 6, 7, 8, 9, 10].map((v) => option(v, v + ' horas', l.sleepHours || 7)).join('')}</select></label><label class="full">Atividade física do dia<input name="exercise" maxlength="200" placeholder="Ex.: Caminhada, musculação, bike" value="${esc(l.exercise || '')}"><span class="hint">Pode deixar em branco se não realizou atividade física.</span></label><label class="full">Desconfortos, dores ou sintomas<textarea name="pain" maxlength="4000" placeholder="O que seu corpo está dizendo hoje?">${esc(l.pain || '')}</textarea></label><label class="full">Observações<textarea name="observations" maxlength="4000" placeholder="Algo mais que você gostaria de registrar?">${esc(l.observations || '')}</textarea></label></div>${formEnd('Guardar meu registro')}</form>`,
+    `<p class="modal-description">Perceba seu corpo e seus sentimentos, sem julgamentos. Cada opção corresponde à pontuação de 1 a 5 da sua tabela.</p>${l.date && l.scaleVersion !== WELLBEING_VERSION ? '<p class="hint legacy-scale">Este registro usa a escala anterior. Confirme as cinco respostas antes de salvar na nova escala.</p>' : ''}<form id="log-form"><div class="form-grid"><label class="full">Data<input type="date" name="date" value="${date}" max="${localDate()}" required></label>${fields}<label class="full-mobile">Horas de sono<select name="sleepHours">${[5, 6, 7, 8, 9, 10].map((v) => option(v, v + ' horas', l.sleepHours || 7)).join('')}</select></label><label class="full">Atividade física do dia<input name="exercise" maxlength="200" placeholder="Ex.: Caminhada, musculação, bike" value="${esc(l.exercise || '')}"><span class="hint">Pode deixar em branco se não realizou atividade física.</span></label><label class="full">Desconfortos, dores ou sintomas<textarea name="pain" maxlength="4000" placeholder="O que seu corpo está dizendo hoje?">${esc(l.pain || '')}</textarea></label><label class="full">Observações<textarea name="observations" maxlength="4000" placeholder="Algo mais que você gostaria de registrar?">${esc(l.observations || '')}</textarea></label></div>${formEnd('Guardar meu registro')}</form>`,
   );
 }
 
@@ -994,14 +1026,15 @@ function makeDemo() {
     const date = addDays(today, -i);
     state.logs.push({
       date,
-      mood: [3, 4, 3, 2, 4, 4, 3, 5, 4, 3, 4, 5, 3][12 - i],
-      sleepQuality: [3, 4, 3, 2, 3, 4, 4, 4, 3, 3, 4, 5, 4][12 - i],
+      mood: moods[[4, 6, 5, 2, 6, 6, 4, 7, 6, 5, 6, 7, 4][12 - i]],
+      sleepQuality:
+        WELLBEING_SCALES[2].choices.flat()[[4, 6, 5, 3, 4, 6, 7, 6, 5, 4, 6, 8, 7][12 - i]],
       sleepHours: 7,
-      scaleVersion: 2,
-      energy: WELLBEING_SCALES[1].labels[i % 5],
+      scaleVersion: WELLBEING_VERSION,
+      energy: WELLBEING_SCALES[1].choices.flat()[i % 8],
       exercise: i % 2 ? 'Caminhada de 30 minutos' : '',
-      speed: WELLBEING_SCALES[3].labels[(i + 2) % 5],
-      content: WELLBEING_SCALES[4].labels[(i + 3) % 5],
+      speed: WELLBEING_SCALES[3].choices.flat()[(i + 2) % 5],
+      content: WELLBEING_SCALES[4].choices.flat()[(i + 3) % 5],
       pain: '',
       observations: '',
     });
@@ -1036,7 +1069,7 @@ document.addEventListener('click', async (e) => {
       return;
     }
     if (el.dataset.mood) {
-      dailyLog(localDate(), Number(el.dataset.mood));
+      dailyLog(localDate(), el.dataset.mood);
       return;
     }
     const id = el.dataset.id,
@@ -1468,10 +1501,8 @@ document.addEventListener('submit', async (e) => {
     if (form.id === 'log-form') {
       const log = {
         ...values,
-        scaleVersion: 2,
-        mood: Number(values.mood),
+        scaleVersion: WELLBEING_VERSION,
         sleepHours: Number(values.sleepHours),
-        sleepQuality: Number(values.sleepQuality),
       };
       if (WELLBEING_SCALES.some((s) => wellbeingScore(log, s.key) === null))
         throw new Error('Preencha as cinco escalas do registro.');

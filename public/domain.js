@@ -180,39 +180,59 @@ export function budgetCategoryDetails(data, month, categoryId) {
   return { category, rows, total: category.amount, paid, unpaid: category.amount - paid };
 }
 
+export const WELLBEING_VERSION = 3;
+// Cada posição corresponde a uma nota de 1 a 5, com zero ou mais respostas.
 export const WELLBEING_SCALES = [
   {
     key: 'mood',
     title: 'Humor',
-    question: 'Como você está se sentindo?',
+    question: 'Como você está se sentindo? (humor)',
     color: '#a3482c',
-    labels: ['Triste', 'Ansioso(a)', 'Agitado(a)', 'Tranquilo(a)', 'Alegre'],
+    choices: [
+      ['Triste', 'Nervosa'],
+      ['Agitado(a)', 'Preguiçoso(a)'],
+      ['Ansioso(a)', 'Desanimado(a)'],
+      ['Tranquilo(a)'],
+      ['Alegre'],
+    ],
   },
   {
     key: 'energy',
     title: 'Nível de energia',
     question: 'Nível de energia',
     color: '#87601d',
-    labels: ['Muito baixa', 'Muito ativa', 'Baixa', 'Ativa', 'Equilibrada'],
+    choices: [
+      ['Muito baixa', 'Muito ativa'],
+      ['Ativa', 'Baixa'],
+      ['Um pouco baixa', 'Um pouco ativa'],
+      ['Equilibrada'],
+      ['Animada'],
+    ],
   },
   {
     key: 'sleepQuality',
     title: 'Qualidade do sono',
     question: 'Qualidade do sono',
     color: '#476345',
-    labels: ['Insônia', 'Acordei cansado(a)', 'Muitos despertares', 'Regular', 'Reparador'],
+    choices: [
+      ['Custei para dormir', 'Acordei 3h e não dormi mais'],
+      ['Acordei cansado(a)', 'Acordei mais de 3 vezes à noite'],
+      ['Dormi muito, mas me sinto cansada', 'Dormi pouco e me sinto cansada'],
+      ['Dormi pouco, mas me sinto descansada', 'Dormi muito, e me sinto descansada'],
+      ['Reparador'],
+    ],
   },
   {
     key: 'speed',
     title: 'Velocidade dos pensamentos',
     question: 'Velocidade dos pensamentos',
     color: '#536b98',
-    labels: [
-      'Muito acelerada',
-      'Muito lenta',
-      'Um pouco mais lenta',
-      'Um pouco mais acelerada',
-      'Normal',
+    choices: [
+      ['Muito acelerada', 'Muito lenta'],
+      [],
+      ['Um pouco mais lenta', 'Um pouco mais acelerada'],
+      [],
+      ['Normal'],
     ],
   },
   {
@@ -220,22 +240,49 @@ export const WELLBEING_SCALES = [
     title: 'Conteúdo dos pensamentos',
     question: 'Conteúdo dos pensamentos',
     color: '#86507b',
-    labels: ['Catastróficos', 'Negativos', 'Um pouco negativos', 'Um pouco positivos', 'Positivos'],
+    choices: [
+      ['Catastróficos'],
+      ['Negativos'],
+      ['Um pouco negativos'],
+      ['Um pouco positivos'],
+      ['Positivos'],
+    ],
   },
 ];
+// Na versão 2, humor e sono eram números. As demais respostas já eram textos.
+const version2Labels = {
+  mood: ['Triste', 'Ansioso(a)', 'Agitado(a)', 'Tranquilo(a)', 'Alegre'],
+  sleepQuality: ['Insônia', 'Acordei cansado(a)', 'Muitos despertares', 'Regular', 'Reparador'],
+  energy: ['Muito baixa', 'Muito ativa', 'Baixa', 'Ativa', 'Equilibrada'],
+  speed: [
+    'Muito acelerada',
+    'Muito lenta',
+    'Um pouco mais lenta',
+    'Um pouco mais acelerada',
+    'Normal',
+  ],
+  content: ['Catastróficos', 'Negativos', 'Um pouco negativos', 'Um pouco positivos', 'Positivos'],
+};
 export function wellbeingScore(log, key) {
-  if (log.scaleVersion !== 2) return null;
   const scale = WELLBEING_SCALES.find((s) => s.key === key);
   if (!scale) return null;
+  if (log.scaleVersion === WELLBEING_VERSION) {
+    const index = scale.choices.findIndex((group) => group.includes(log[key]));
+    return index < 0 ? null : index + 1;
+  }
+  if (log.scaleVersion !== 2) return null;
   const value = ['mood', 'sleepQuality'].includes(key)
     ? log[key]
-    : scale.labels.indexOf(log[key]) + 1;
+    : version2Labels[key].indexOf(log[key]) + 1;
   return Number.isInteger(value) && value >= 1 && value <= 5 ? value : null;
 }
 export function wellbeingLabel(log, key) {
+  if (log.scaleVersion === WELLBEING_VERSION) {
+    return wellbeingScore(log, key) ? log[key] : 'Não informado';
+  }
   if (log.scaleVersion === 2) {
     const score = wellbeingScore(log, key);
-    return score ? WELLBEING_SCALES.find((s) => s.key === key).labels[score - 1] : 'Não informado';
+    return score ? version2Labels[key][score - 1] : 'Não informado';
   }
   const oldLabels = {
     mood: ['Triste', 'Ansioso(a)', 'Tranquilo(a)', 'Alegre', 'Muito alegre'],
